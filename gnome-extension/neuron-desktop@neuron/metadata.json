@@ -1,0 +1,8 @@
+{
+  "uuid": "neuron-desktop@neuron",
+  "name": "NEURON Desktop",
+  "description": "Runs NEURON as the desktop: launches it at login, keeps it below every window, hides it from the dock, Alt+Tab and Activities, and restarts it if it stops. Disable this extension to stop NEURON.",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "session-modes": ["user", "unlock-dialog"],
+  "version": 2
+}

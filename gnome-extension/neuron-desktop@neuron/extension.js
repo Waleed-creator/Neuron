@@ -1,0 +1,533 @@
+/* NEURON Desktop
+ *
+ * Makes NEURON the desktop on GNOME Wayland:
+ *  - launches NEURON as soon as GNOME Shell is ready (before autostart apps)
+ *  - turns its window into a desktop window: always below every other window,
+ *    on every workspace, never minimized, hidden from the dock, Alt+Tab and window picker
+ *  - shows the live NEURON window as the Activities (hot corner) background
+ *  - tells NEURON when it is completely covered, so it can pause its animations
+ *  - uses NEURON's own picture as the wallpaper, so the moments NEURON is not on
+ *    screen yet (boot, restart, lock screen) still look like NEURON
+ *  - relaunches NEURON if it exits or crashes
+ *  - stops NEURON and restores the previous wallpaper when this extension is disabled
+ *
+ * Wayland does not let an app place itself below other windows, so NEURON is started
+ * through Meta.WaylandClient: that lets the shell know which windows really belong to it.
+ */
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import Meta from 'gi://Meta';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as WorkspaceUI from 'resource:///org/gnome/shell/ui/workspace.js';
+import * as WorkspaceThumbnailUI from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+const DEFAULT_COMMAND = ['/opt/NEURON/neuron'];
+// Optional override for development: one argument per line, e.g. the path of a dev build.
+const COMMAND_FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'neuron', 'desktop-command']);
+const NEURON_ARGS = ['--neuron-desktop', '--ozone-platform=wayland'];
+
+// Shared with NEURON (main.js): keep these paths in sync.
+const RUNTIME_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'neuron']);
+const VISIBILITY_FILE = GLib.build_filenamev([RUNTIME_DIR, 'visibility']);
+const WALLPAPER_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'neuron']);
+const WALLPAPER_FILE = GLib.build_filenamev([WALLPAPER_DIR, 'desktop-background.jpg']);
+const ORIGINAL_WALLPAPER_FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'neuron', 'original-background.json']);
+const BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
+const BACKGROUND_KEYS = ['picture-uri', 'picture-uri-dark', 'picture-options'];
+
+// Crash-loop guard: if NEURON stops this many times within the window, stop relaunching.
+const MAX_RESTARTS = 5;
+const RESTART_WINDOW_US = 60 * GLib.USEC_PER_SEC;
+const QUICK_EXIT_US = 5 * GLib.USEC_PER_SEC;
+const TERM_GRACE_MS = 3000;
+const VISIBILITY_DELAY_MS = 100;
+
+export default class NeuronDesktopExtension extends Extension {
+    enable() {
+        this._enabled = true;
+        this._client = null;
+        this._subprocess = null;
+        this._windows = new Map(); // MetaWindow -> signal ids
+        this._overviewBackgrounds = new Set();
+        this._restartTimes = [];
+        this._relaunchId = 0;
+        this._refreshId = 0;
+        this._visibilityId = 0;
+        this._visibility = null;
+        this._shellSignals = [];
+        this._patches = [];
+
+        GLib.mkdir_with_parents(RUNTIME_DIR, 0o700);
+        GLib.mkdir_with_parents(WALLPAPER_DIR, 0o755);
+
+        this._patchOverview();
+        this._watchWallpaper();
+
+        this._connect(global.window_manager, 'map', (_wm, actor) => {
+            const win = actor.get_meta_window();
+            if (win && this._ownsWindow(win))
+                this._manage(win);
+            this._queueVisibility();
+        }, true);
+        this._connect(global.window_manager, 'switch-workspace', () => {
+            this._queueRefresh();
+            this._queueVisibility();
+        });
+        this._connect(global.window_manager, 'destroy', () => {
+            this._queueRefresh();
+            this._queueVisibility();
+        });
+        for (const signal of ['minimize', 'unminimize', 'size-changed'])
+            this._connect(global.window_manager, signal, () => this._queueVisibility());
+        for (const signal of ['restacked', 'in-fullscreen-changed', 'grab-op-end', 'workareas-changed'])
+            this._connect(global.display, signal, () => this._queueVisibility());
+        this._connect(Main.overview, 'showing', () => this._queueVisibility());
+        this._connect(Main.overview, 'hidden', () => this._queueVisibility());
+        this._connect(Main.overview, 'hiding', () => this._queueRefresh());
+        this._connect(Main.sessionMode, 'updated', () => this._queueVisibility());
+        this._connect(Main.layoutManager, 'monitors-changed', () => {
+            this._queueRefresh();
+            this._queueVisibility();
+        });
+
+        if (Main.layoutManager._startingUp)
+            this._connect(Main.layoutManager, 'startup-complete', () => this._launch());
+        else
+            this._launch();
+    }
+
+    disable() {
+        this._enabled = false;
+
+        for (const id of [this._relaunchId, this._refreshId, this._visibilityId]) {
+            if (id)
+                GLib.source_remove(id);
+        }
+        this._relaunchId = this._refreshId = this._visibilityId = 0;
+
+        for (const [obj, id] of this._shellSignals)
+            obj.disconnect(id);
+        this._shellSignals = [];
+
+        for (const win of [...this._windows.keys()])
+            this._forget(win);
+
+        this._unpatchOverview();
+        this._unwatchWallpaper();
+        this._restoreOriginalWallpaper();
+        this._stopNeuron();
+        GLib.unlink(VISIBILITY_FILE);
+    }
+
+    // ---- process --------------------------------------------------------
+
+    _command() {
+        try {
+            const [ok, bytes] = GLib.file_get_contents(COMMAND_FILE);
+            if (ok) {
+                const argv = new TextDecoder().decode(bytes)
+                    .split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+                if (argv.length)
+                    return argv;
+            }
+        } catch {
+            // no override file: use the installed app
+        }
+        return DEFAULT_COMMAND;
+    }
+
+    _launch() {
+        if (!this._enabled || this._subprocess)
+            return;
+
+        const argv = [...this._command(), ...NEURON_ARGS];
+        if (!GLib.file_test(argv[0], GLib.FileTest.IS_EXECUTABLE)) {
+            this._giveUp(`NEURON was not found at ${argv[0]}`);
+            return;
+        }
+
+        // Start NEURON in a systemd scope of its own, so its helper processes (zygote, GPU,
+        // renderer) live there too instead of in GNOME Shell's cgroup. Otherwise systemd
+        // stops them together with GNOME Shell at logout or shutdown, before NEURON itself,
+        // and Chromium aborts ("GPU process isn't usable"), leaving a crash report for the
+        // next boot. systemd-run --scope execs NEURON in place: same PID, fds and env.
+        const scopeArgv = ['systemd-run', '--user', '--scope', '--quiet', '--slice=app.slice',
+            `--unit=neuron-desktop-${GLib.get_real_time()}`, '--', ...argv];
+
+        // Output is inherited, so NEURON's logs end up in the journal next to GNOME Shell's.
+        const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
+        launcher.set_cwd(GLib.get_home_dir());
+
+        let client, subprocess;
+        try {
+            if (Meta.WaylandClient.new_subprocess) {
+                client = Meta.WaylandClient.new_subprocess(global.context, launcher, scopeArgv);
+                subprocess = client.get_subprocess();
+            } else {
+                client = Meta.WaylandClient.new(global.context, launcher);
+                subprocess = client.spawnv(global.display, scopeArgv);
+            }
+        } catch (e) {
+            console.error(`NEURON Desktop: launch failed: ${e.message}`);
+            this._scheduleRelaunch(0);
+            return;
+        } finally {
+            launcher.close?.();
+        }
+
+        this._client = client;
+        this._subprocess = subprocess;
+        const startedAt = GLib.get_monotonic_time();
+        console.log(`NEURON Desktop: started ${argv.join(' ')}`);
+
+        subprocess.wait_async(null, (proc, res) => {
+            try {
+                proc.wait_finish(res);
+            } catch {
+                // the exit status is not needed
+            }
+            if (proc !== this._subprocess)
+                return;
+            this._subprocess = null;
+            this._client = null;
+            for (const win of [...this._windows.keys()])
+                this._forget(win);
+            if (this._enabled)
+                this._scheduleRelaunch(GLib.get_monotonic_time() - startedAt);
+        });
+    }
+
+    _scheduleRelaunch(ranForUs) {
+        const now = GLib.get_monotonic_time();
+        this._restartTimes = this._restartTimes.filter(t => now - t < RESTART_WINDOW_US);
+        this._restartTimes.push(now);
+        if (this._restartTimes.length > MAX_RESTARTS) {
+            this._giveUp('NEURON keeps stopping, so it will not be restarted again. ' +
+                'Turn the NEURON Desktop extension off and on to try again.');
+            return;
+        }
+        const delayMs = ranForUs < QUICK_EXIT_US ? 2000 : 500;
+        console.log(`NEURON Desktop: NEURON stopped, restarting in ${delayMs} ms`);
+        this._relaunchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+            this._relaunchId = 0;
+            this._launch();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _giveUp(message) {
+        console.error(`NEURON Desktop: ${message}`);
+        try {
+            Main.notifyError('NEURON', message);
+        } catch {
+            // notifications unavailable (e.g. very early in startup)
+        }
+    }
+
+    _stopNeuron() {
+        const proc = this._subprocess;
+        this._subprocess = null;
+        this._client = null;
+        if (!proc)
+            return;
+        proc.send_signal(15); // SIGTERM: NEURON quits cleanly
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, TERM_GRACE_MS, () => {
+            if (proc.get_identifier())
+                proc.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _ownsWindow(win) {
+        if (!this._client)
+            return false;
+        try {
+            return this._client.owns_window(win);
+        } catch {
+            return false;
+        }
+    }
+
+    // ---- window ---------------------------------------------------------
+
+    _manage(win) {
+        if (this._windows.has(win))
+            return;
+        // Dialogs NEURON may open stay ordinary windows.
+        if (win.get_transient_for() || win.get_window_type() !== Meta.WindowType.NORMAL)
+            return;
+
+        win.set_type?.(Meta.WindowType.DESKTOP);
+        if (win.hide_from_window_list)
+            win.hide_from_window_list();
+        else
+            this._client.hide_from_window_list(win);
+
+        const ids = [
+            win.connect_after('raised', () => win.lower()),
+            win.connect('notify::above', () => {
+                if (win.above)
+                    win.unmake_above();
+            }),
+            win.connect('notify::minimized', () => {
+                if (win.minimized)
+                    win.unminimize();
+            }),
+            win.connect('position-changed', () => this._place(win)),
+            win.connect('unmanaged', () => this._forget(win)),
+        ];
+        this._windows.set(win, ids);
+
+        this._place(win);
+        this._refreshWindow(win);
+        this._updateOverviewClones();
+        console.log('NEURON Desktop: window is now the desktop');
+    }
+
+    _forget(win) {
+        const ids = this._windows.get(win);
+        if (!ids)
+            return;
+        this._windows.delete(win);
+        for (const id of ids) {
+            try {
+                win.disconnect(id);
+            } catch {
+                // window already destroyed
+            }
+        }
+    }
+
+    _desktopActor() {
+        for (const win of this._windows.keys()) {
+            const actor = win.get_compositor_private();
+            if (actor)
+                return actor;
+        }
+        return null;
+    }
+
+    _place(win) {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        const rect = win.get_frame_rect();
+        if (rect.x !== monitor.x || rect.y !== monitor.y)
+            win.move_frame(true, monitor.x, monitor.y);
+    }
+
+    _refreshWindow(win) {
+        // Like the normal desktop: present on whichever workspace is active.
+        // (stick() misbehaves with popup menus, so the window follows the workspace instead.)
+        if (!Main.overview.visible) {
+            const active = global.workspace_manager.get_active_workspace();
+            if (!win.located_on_workspace(active))
+                win.change_workspace(active);
+        }
+        this._place(win);
+        win.lower();
+    }
+
+    _queueRefresh() {
+        if (this._refreshId)
+            return;
+        this._refreshId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this._refreshId = 0;
+            for (const win of this._windows.keys())
+                this._refreshWindow(win);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // ---- visibility: lets NEURON pause when nobody can see it -------------
+
+    _queueVisibility() {
+        if (this._visibilityId)
+            return;
+        this._visibilityId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, VISIBILITY_DELAY_MS, () => {
+            this._visibilityId = 0;
+            this._writeVisibility(this._computeVisibility());
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _computeVisibility() {
+        if (Main.sessionMode.isLocked)
+            return 'hidden';
+        if (Main.overview.visible || this._windows.size === 0)
+            return 'visible';
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return 'visible';
+        const workspace = global.workspace_manager.get_active_workspace();
+        const area = workspace.get_work_area_for_monitor(monitor.index);
+
+        // Covered when a normal window fills the whole work area (maximized or fullscreen).
+        for (const actor of global.get_window_actors()) {
+            const win = actor.get_meta_window();
+            if (!win || this._windows.has(win) || win.minimized)
+                continue;
+            if (win.get_window_type() !== Meta.WindowType.NORMAL)
+                continue;
+            if (win.get_monitor() !== monitor.index || !win.located_on_workspace(workspace))
+                continue;
+            if (!win.showing_on_its_workspace())
+                continue;
+            const r = win.get_frame_rect();
+            if (r.x <= area.x && r.y <= area.y &&
+                r.x + r.width >= area.x + area.width &&
+                r.y + r.height >= area.y + area.height)
+                return 'hidden';
+        }
+        return 'visible';
+    }
+
+    _writeVisibility(state) {
+        if (state === this._visibility)
+            return;
+        this._visibility = state;
+        try {
+            GLib.file_set_contents(VISIBILITY_FILE, state);
+        } catch (e) {
+            console.error(`NEURON Desktop: could not write visibility: ${e.message}`);
+        }
+    }
+
+    // ---- Activities overview ------------------------------------------------
+
+    _patchOverview() {
+        const ext = this;
+
+        // Live NEURON as the background of each workspace in Activities.
+        this._patch(WorkspaceUI.WorkspaceBackground.prototype, '_init', original => function (...args) {
+            original.apply(this, args);
+            if (this._monitorIndex !== Main.layoutManager.primaryIndex)
+                return;
+            ext._overviewBackgrounds.add(this);
+            this.connect('destroy', () => ext._overviewBackgrounds.delete(this));
+            ext._attachClone(this);
+        });
+
+        // Never offer NEURON as a window to pick, even if the window-list hint is ignored.
+        this._patch(WorkspaceUI.Workspace.prototype, '_isOverviewWindow', original => function (win) {
+            return !ext._windows.has(win) && original.call(this, win);
+        });
+        this._patch(WorkspaceThumbnailUI.WorkspaceThumbnail.prototype, '_isOverviewWindow', original => function (actor) {
+            const win = actor.get_meta_window?.() ?? actor.meta_window;
+            return !ext._windows.has(win) && original.call(this, actor);
+        });
+    }
+
+    _patch(proto, name, makeReplacement) {
+        const original = proto[name];
+        if (typeof original !== 'function') {
+            console.error(`NEURON Desktop: cannot patch ${name}`);
+            return;
+        }
+        proto[name] = makeReplacement(original);
+        this._patches.push([proto, name, original]);
+    }
+
+    _unpatchOverview() {
+        for (const [proto, name, original] of this._patches.reverse())
+            proto[name] = original;
+        this._patches = [];
+        for (const background of this._overviewBackgrounds) {
+            background._neuronClone?.destroy();
+            delete background._neuronClone;
+        }
+        this._overviewBackgrounds.clear();
+    }
+
+    _attachClone(background) {
+        const source = this._desktopActor();
+        if (!source || !background._bin)
+            return;
+        if (background._neuronClone) {
+            background._neuronClone.source = source;
+            return;
+        }
+        // The clone sits above the wallpaper inside the same box, so it is scaled and
+        // clipped exactly like the wallpaper would be.
+        const clone = new Clutter.Clone({source, x_expand: true, y_expand: true});
+        background._bin.add_child(clone);
+        background._neuronClone = clone;
+    }
+
+    _updateOverviewClones() {
+        for (const background of this._overviewBackgrounds)
+            this._attachClone(background);
+    }
+
+    // ---- wallpaper ----------------------------------------------------------
+
+    _watchWallpaper() {
+        this._backgroundSettings = new Gio.Settings({schema_id: BACKGROUND_SCHEMA});
+        this._useNeuronWallpaper();
+        // NEURON writes a fresh picture of itself; switch to it as soon as the first one exists.
+        this._wallpaperMonitor = Gio.File.new_for_path(WALLPAPER_FILE)
+            .monitor_file(Gio.FileMonitorFlags.NONE, null);
+        this._wallpaperMonitor.connect('changed', (_m, _file, _other, event) => {
+            if (event === Gio.FileMonitorEvent.CREATED ||
+                event === Gio.FileMonitorEvent.CHANGES_DONE_HINT)
+                this._useNeuronWallpaper();
+        });
+    }
+
+    _unwatchWallpaper() {
+        this._wallpaperMonitor?.cancel();
+        this._wallpaperMonitor = null;
+    }
+
+    _backgroundKeys() {
+        const schema = this._backgroundSettings.settings_schema;
+        return BACKGROUND_KEYS.filter(key => schema.has_key(key));
+    }
+
+    _useNeuronWallpaper() {
+        if (!GLib.file_test(WALLPAPER_FILE, GLib.FileTest.EXISTS))
+            return;
+        const settings = this._backgroundSettings;
+        const uri = Gio.File.new_for_path(WALLPAPER_FILE).get_uri();
+        const keys = this._backgroundKeys();
+        if (keys.every(key => key === 'picture-options' || settings.get_string(key) === uri))
+            return;
+
+        // Remember the user's own wallpaper once, to give it back when NEURON is turned off.
+        if (!GLib.file_test(ORIGINAL_WALLPAPER_FILE, GLib.FileTest.EXISTS)) {
+            const original = {};
+            for (const key of keys)
+                original[key] = settings.get_string(key);
+            GLib.mkdir_with_parents(GLib.path_get_dirname(ORIGINAL_WALLPAPER_FILE), 0o755);
+            GLib.file_set_contents(ORIGINAL_WALLPAPER_FILE, JSON.stringify(original, null, 2));
+        }
+        for (const key of keys)
+            settings.set_string(key, key === 'picture-options' ? 'zoom' : uri);
+    }
+
+    _restoreOriginalWallpaper() {
+        try {
+            const [ok, bytes] = GLib.file_get_contents(ORIGINAL_WALLPAPER_FILE);
+            if (!ok)
+                return;
+            const original = JSON.parse(new TextDecoder().decode(bytes));
+            for (const key of this._backgroundKeys()) {
+                if (typeof original[key] === 'string')
+                    this._backgroundSettings.set_string(key, original[key]);
+            }
+            GLib.unlink(ORIGINAL_WALLPAPER_FILE);
+        } catch {
+            // nothing saved: the wallpaper was never changed
+        } finally {
+            this._backgroundSettings = null;
+        }
+    }
+
+    _connect(obj, signal, handler, after = false) {
+        const id = after ? obj.connect_after(signal, handler) : obj.connect(signal, handler);
+        this._shellSignals.push([obj, id]);
+    }
+}

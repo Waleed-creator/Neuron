@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output (npm run build / npm run dist)
+renderer-dist/
+release/
+
+# Logs and editor files
+*.log
+.DS_Store
+.vscode/
+
+# Local secrets
+.env
+.env.*

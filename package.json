@@ -64,6 +64,7 @@
     "esbuild": "^0.25.12",
     "fastify": "^5.12.8",
     "framer-motion": "^14.14.0",
+    "hash-wasm": "^4.13.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.7.0",

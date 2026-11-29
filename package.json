@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -30,9 +30,16 @@
     "deb": {
       "packageName": "neuron-desktop",
       "fpm": [
-        "gnome-extension/neuron-desktop@neuron/=/usr/share/gnome-shell/extensions/neuron-desktop@neuron/"
+        "gnome-extension/neuron-desktop@neuron/=/usr/share/gnome-shell/extensions/neuron-desktop@neuron/",
+        "core/systemd/=/usr/lib/systemd/user/"
       ]
     },
+    "extraResources": [
+      {
+        "from": "core/dist/neuron-core.js",
+        "to": "core/neuron-core.js"
+      }
+    ],
     "files": [
       "main.js",
       "preload.js",

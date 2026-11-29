@@ -1,0 +1,14 @@
+[Unit]
+Description=NEURON core: data, login and assistant service for this computer
+Documentation=https://github.com/Waleed-creator/Neuron
+
+[Service]
+Type=simple
+# NEURON's own Electron binary runs the bundled core as plain Node.
+Environment=ELECTRON_RUN_AS_NODE=1
+ExecStart=/opt/NEURON/neuron /opt/NEURON/resources/core/neuron-core.js
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=default.target

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { socketPath } from './config';
+import { databasePath, socketPath } from './config';
+import { openDatabase } from './db';
 import { buildServer } from './server';
 
 // Set from package.json when the core is bundled (core/build.mjs).
@@ -29,7 +30,9 @@ async function main(): Promise<void> {
   fs.mkdirSync(path.dirname(socket), { recursive: true, mode: 0o700 });
   await claimSocket(socket);
 
-  const app = buildServer({ version: NEURON_VERSION, logger: { level: 'info' } });
+  // Opened only once this core owns the socket, so a second core never touches the data.
+  const db = openDatabase(databasePath());
+  const app = buildServer({ version: NEURON_VERSION, db, logger: { level: 'info' } });
   await app.listen({ path: socket });
   fs.chmodSync(socket, 0o600);
 
@@ -40,6 +43,7 @@ async function main(): Promise<void> {
     stopping = true;
     app.log.info({ signal }, 'stopping');
     await app.close();
+    db.close();
     fs.rmSync(socket, { force: true });
     process.exit(0);
   };

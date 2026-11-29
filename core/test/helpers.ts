@@ -7,15 +7,18 @@ import { outfile } from '../build.mjs';
 
 const running: ChildProcess[] = [];
 
-// Starts the bundled core the way systemd does, on a socket of its own.
+// Starts the bundled core the way systemd does, on a socket and a data folder of its own
+// (next to the socket), never the user's real data.
 export function startCore(socket: string): ChildProcess {
   const core = spawn(process.execPath, [outfile], {
-    env: { ...process.env, NEURON_CORE_SOCKET: socket },
+    env: { ...process.env, NEURON_CORE_SOCKET: socket, NEURON_CORE_DATA: coreDataDir(socket) },
     stdio: 'ignore',
   });
   running.push(core);
   return core;
 }
+
+export const coreDataDir = (socket: string) => path.join(path.dirname(socket), 'data');
 
 export function killCores(): void {
   for (const core of running.splice(0)) core.kill('SIGKILL');
@@ -26,7 +29,7 @@ export function exitCode(core: ChildProcess): Promise<number | null> {
   return new Promise((resolve) => core.once('exit', (code) => resolve(code)));
 }
 
-export function health(socket: string): Promise<{ status: string; version: string }> {
+export function health(socket: string): Promise<{ status: string; version: string; schemaVersion: number }> {
   return new Promise((resolve, reject) => {
     http
       .get({ socketPath: socket, path: '/v1/health' }, (res) => {

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { exitCode, health, killCores, startCore, tempSocket, waitForHealth } from './helpers';
+import { migrations } from '../src/migrations';
+import { coreDataDir, exitCode, health, killCores, startCore, tempSocket, waitForHealth } from './helpers';
 
 const { version } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
 
@@ -12,7 +13,8 @@ describe.skipIf(process.platform === 'win32')('core process', () => {
   it('serves health on its socket and stops cleanly on SIGTERM', async () => {
     const socket = tempSocket();
     const core = startCore(socket);
-    expect(await waitForHealth(socket)).toMatchObject({ status: 'ok', version });
+    expect(await waitForHealth(socket)).toMatchObject({ status: 'ok', version, schemaVersion: migrations.length });
+    expect(fs.existsSync(path.join(coreDataDir(socket), 'neuron.db'))).toBe(true);
 
     core.kill('SIGTERM');
     expect(await exitCode(core)).toBe(0);

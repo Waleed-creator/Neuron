@@ -27,22 +27,33 @@ export default function SolarBackground(){
       for(const c of [bc,cv]){c.width=W*D;c.height=H*D}
       b.setTransform(D,0,0,D,0,0);x.setTransform(D,0,0,D,0,0);build();if(rm)fr(0)}
     function pos(t:Tr,d:number){let k=1;while(k<t.c.length-1&&t.c[k]<d)k++;const a=t.p[k-1],q=t.p[k],f=(d-t.c[k-1])/((t.c[k]-t.c[k-1])||1);return{x:a.x+(q.x-a.x)*f,y:a.y+(q.y-a.y)*f}}
+    // Without input for IDLE_MS the packets glide to a stop and the canvas stops redrawing,
+    // so a desktop nobody is using costs almost nothing. Any input starts them again.
+    const IDLE_MS=8000,INPUT=['pointermove','pointerdown','keydown','wheel']
+    let speed=1,lastInput=performance.now(),running=false
+    const wake=()=>{lastInput=performance.now();if(!running&&!rm){running=true;last=0;raf=requestAnimationFrame(fr)}}
     // Success pulse (pairing complete), sent by the screens.
-    const ev=(e:any)=>rings.push({x:e.detail.x,y:e.detail.y,r:0})
-    size();addEventListener('resize',size);addEventListener('neuron:burst',ev)
+    const ev=(e:any)=>{rings.push({x:e.detail.x,y:e.detail.y,r:0});wake()}
+    const resize=()=>{size();wake()}
+    size();addEventListener('resize',resize);addEventListener('neuron:burst',ev)
+    for(const n of INPUT)addEventListener(n,wake,{passive:true})
     // Frame rate is capped for the whole page in lib/visibility.ts; motion here is time-based (dt).
     function fr(t:number){
       const dt=Math.min(40,t-last||16)/1000;last=t;if(fc++%30===0)acc=(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||acc)
+      const idle=performance.now()-lastInput>IDLE_MS&&rings.length===0
+      speed+=((idle?0:1)-speed)*Math.min(1,dt*2.5)
       x.clearRect(0,0,W,H)
-      for(const p of pk){const tr=trs[p.tr];if(!rm)p.d=(p.d+p.v*dt)%tr.L
+      for(const p of pk){const tr=trs[p.tr];if(!rm)p.d=(p.d+p.v*dt*speed)%tr.L
         x.lineCap='round';for(let k=0;k<9;k++){const a=pos(tr,Math.max(0,p.d-(k+1)*5)),q=pos(tr,Math.max(0,p.d-k*5));x.strokeStyle=p.c==='acc'?acc:p.c;x.globalAlpha=(1-k/9)*.85;x.lineWidth=2;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(q.x,q.y);x.stroke()}
         const h=pos(tr,p.d);x.globalAlpha=.22;x.fillStyle=p.c==='acc'?acc:p.c;x.beginPath();x.arc(h.x,h.y,7,0,6.283);x.fill();x.globalAlpha=1;x.beginPath();x.arc(h.x,h.y,2.6,0,6.283);x.fill()}
       x.globalAlpha=1
       for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.r+=6.5*dt*60;if(r.r>340){rings.splice(i,1);continue}const a=1-r.r/340
         x.lineWidth=1.6;x.strokeStyle=T.ok;x.globalAlpha=a*.7;x.beginPath();x.arc(r.x,r.y,r.r,0,6.283);x.stroke()
         if(r.r>20){x.strokeStyle=T.cyan;x.globalAlpha=a*.5;x.beginPath();x.arc(r.x,r.y,r.r-20,0,6.283);x.stroke()}x.globalAlpha=1}
-      if(!rm)raf=requestAnimationFrame(fr)}
-    if(!rm)raf=requestAnimationFrame(fr)
-    return()=>{cancelAnimationFrame(raf);removeEventListener('resize',size);removeEventListener('neuron:burst',ev)}
+      if(rm)return
+      if(idle&&speed<.02){running=false;return} // the last frame stays on screen
+      raf=requestAnimationFrame(fr)}
+    if(!rm){running=true;raf=requestAnimationFrame(fr)}
+    return()=>{cancelAnimationFrame(raf);removeEventListener('resize',resize);removeEventListener('neuron:burst',ev);for(const n of INPUT)removeEventListener(n,wake)}
   },[])
   return(<><div className="solar"/>{['sun','auth','verify','scan','ok','dash'].map(k=><div key={k} className={'sc sc-'+k}/>)}<TechnicalGrid/><canvas ref={baseRef} className="cosmos"/><canvas ref={ref} className="cosmos"/></>)}

@@ -19,7 +19,7 @@ function QR({id}:{id:string}){
 
 const STEPS:{k:PairState;t:string}[]=[{k:'waiting',t:'WAITING FOR MOBILE'},{k:'scanned',t:'QR SCANNED'},{k:'identified',t:'DEVICE IDENTIFIED'},{k:'pending',t:'APPROVAL PENDING'},{k:'biometric',t:'BIOMETRIC APPROVAL'},{k:'securing',t:'SECURE CONNECTION'},{k:'connected',t:'PAIRING COMPLETE'}]
 
-/* ───────── Mobile slave simulator (in production this is the Flutter app) ───────── */
+/* ───────── Phone simulator (in production this is the Flutter app) ───────── */
 type Stage='scan'|'cam'|'review'|'bio'|'scanning'|'done'
 function Phone({onClose}:{onClose:()=>void}){
   const [s,setS]=useState<Stage>('scan'),[err,setErr]=useState('')
@@ -39,7 +39,7 @@ function Phone({onClose}:{onClose:()=>void}){
         <div className="cam" style={{width:230,height:230}}><motion.i style={{position:'absolute',left:0,right:0,height:2,background:'var(--c2)',boxShadow:'0 0 16px var(--c2)'}} animate={{top:[8,218,8]}} transition={{duration:1.4,repeat:Infinity,ease:'easeInOut'}}/></div></motion.div>}
       {s==='review'&&<motion.div key="rev" {...v} style={{display:'flex',flexDirection:'column',alignItems:'center',width:'100%',height:'100%'}}>
         <div className="eyebrow" style={{marginTop:6}}>Pairing request</div><h1 style={{fontSize:19}}>Approve this desktop?</h1>
-        <div className="kv"><span>ACCOUNT <b>w***@mail.com</b></span><span>DEVICE <b>NEURON-DESKTOP-01</b></span><span>OS <b>Windows 11</b></span><span>CHALLENGE <b>one-time</b></span></div>
+        <div className="kv"><span>ACCOUNT <b>w***@mail.com</b></span><span>DEVICE <b>NEURON-DESKTOP-01</b></span><span>OS <b>Linux</b></span><span>CHALLENGE <b>one-time</b></span></div>
         <div style={{display:'flex',gap:10,width:'100%',marginTop:'auto'}}><Btn v="g" style={{flex:1,padding:0}} onClick={()=>{api.mobile.reject();setS('scan')}}>Reject</Btn><Btn style={{flex:1,padding:0}} onClick={()=>setS('bio')}>Approve</Btn></div></motion.div>}
       {(s==='bio'||s==='scanning')&&<motion.div key="bio" {...v} style={{display:'flex',flexDirection:'column',alignItems:'center'}}>
         <div className="eyebrow" style={{marginTop:6}}>Biometric required</div><p className="sub" style={{marginTop:0,fontSize:13}}>Touch the sensor to sign the challenge</p>
@@ -70,8 +70,7 @@ export default function Pair({go}:{go:Go}){
   return(<Screen>
     <div className={'pair'+(phone?' with':'')}>
       <Stack>
-        <Rise className="eyebrow">Step 03 · Secure device pairing</Rise>
-        <Rise><h1 style={{fontSize:'clamp(28px,3vw,40px)',letterSpacing:'-.02em'}}>Link your security companion</h1></Rise>
+        <Rise><h1 style={{fontSize:'clamp(28px,3vw,40px)',letterSpacing:'-.02em'}}>Link your phone</h1></Rise>
         <Rise><p className="sub" style={{maxWidth:400}}>This code is single-use and short-lived. It carries only a random challenge ID — never a password or token.</p></Rise>
         <Rise className="howto"><span><b>01</b>Install NEURON Mobile App</span><span><b>02</b>Open the app</span><span><b>03</b>Scan this QR code</span></Rise>
         <Rise className="sts">{STEPS.map((s,i)=><div key={s.k} className={i<idx?'done':i===idx&&!exp?'on':''}>

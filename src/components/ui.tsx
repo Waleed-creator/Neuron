@@ -42,7 +42,6 @@ export function NeuronLogo({size=120}:{size?:number}){
   </svg>)}
 export const Logo=NeuronLogo
 
-export const CardHead=({l,r}:{l:string;r?:string})=><div className="cardhd"><span className="sd a"/><span>{l}</span>{r&&<em>{r}</em>}</div>
 
 /* ───────── Glass card ───────── */
 export function Glass({children,className='',...p}:Omit<HTMLMotionProps<'div'>,'children'>&{children:ReactNode}){

@@ -7,8 +7,8 @@
   "main": "main.js",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build && node core/build.mjs",
+    "typecheck": "tsc --noEmit && tsc -p core",
     "test": "vitest run",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --linux deb"
@@ -47,11 +47,14 @@
   },
   "license": "ISC",
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.12",
+    "fastify": "^5.12.8",
     "framer-motion": "^14.14.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

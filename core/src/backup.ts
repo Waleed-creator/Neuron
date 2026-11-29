@@ -3,11 +3,40 @@ import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { schemaVersion } from './db';
 import { migrations as allMigrations, type Migration } from './migrations';
+import { getSetting, setSetting } from './settings';
 
 export const KEEP_BACKUPS = 7;
 export const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const BACKUP_FIRST_CHECK_MS = 60 * 1000;
 const BACKUP_CHECK_EVERY_MS = 60 * 60 * 1000;
+
+// The folder the user chose for backups (ideally another disk); backups go into a
+// NEURON-backups folder inside it.
+export const BACKUP_DIR_SETTING = 'backup.dir';
+export const BACKUP_FOLDER = 'NEURON-backups';
+
+// Where the next backup goes. A chosen folder that is missing (its disk is not mounted)
+// falls back to the local folder: a backup on the same disk is better than none. The
+// chosen folder itself is never created, so nothing is written into an empty mount point.
+export function backupDestination(db: DatabaseSync, localDir: string): { dir: string; fallbackFrom?: string } {
+  const chosen = getSetting(db, BACKUP_DIR_SETTING);
+  if (!chosen) return { dir: localDir };
+  if (!fs.existsSync(chosen)) return { dir: localDir, fallbackFrom: chosen };
+  return { dir: path.join(chosen, BACKUP_FOLDER) };
+}
+
+// Chooses the folder for backups after checking it exists and can be written to.
+export function chooseBackupDir(db: DatabaseSync, folder: string): string {
+  const chosen = path.resolve(folder);
+  if (!fs.existsSync(chosen) || !fs.statSync(chosen).isDirectory()) throw new Error(`${chosen} is not a folder`);
+  try {
+    fs.accessSync(chosen, fs.constants.W_OK);
+  } catch {
+    throw new Error(`${chosen} cannot be written to`);
+  }
+  setSetting(db, BACKUP_DIR_SETTING, chosen);
+  return path.join(chosen, BACKUP_FOLDER);
+}
 
 // neuron-2026-11-29T21-30-00Z.db: names sort by time, oldest first.
 const NAME = /^neuron-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
@@ -45,11 +74,13 @@ export async function createBackup(db: DatabaseSync, dir: string, at = new Date(
 // Checks for a due backup a minute after start, then every hour.
 export function startBackupSchedule(
   db: DatabaseSync,
-  dir: string,
-  log: { info: (o: object, msg: string) => void; error: (o: object, msg: string) => void },
+  localDir: string,
+  log: { info: (o: object, msg: string) => void; warn: (o: object, msg: string) => void; error: (o: object, msg: string) => void },
 ): () => void {
   const check = async () => {
+    const { dir, fallbackFrom } = backupDestination(db, localDir);
     if (!backupDue(dir)) return;
+    if (fallbackFrom) log.warn({ chosen: fallbackFrom, used: dir }, 'backup folder not available (disk not mounted?), backing up locally');
     try {
       log.info({ file: await createBackup(db, dir) }, 'backup created');
     } catch (error) {

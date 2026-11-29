@@ -5,8 +5,19 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { outfile } from '../build.mjs';
-import { backupDue, BACKUP_INTERVAL_MS, createBackup, KEEP_BACKUPS, listBackups, restoreBackup } from '../src/backup';
+import {
+  backupDestination,
+  backupDue,
+  BACKUP_FOLDER,
+  BACKUP_INTERVAL_MS,
+  chooseBackupDir,
+  createBackup,
+  KEEP_BACKUPS,
+  listBackups,
+  restoreBackup,
+} from '../src/backup';
 import { openDatabase } from '../src/db';
+import { getSetting, setSetting } from '../src/settings';
 import { coreDataDir, killCores, startCore, tempSocket, waitForHealth } from './helpers';
 
 const open: DatabaseSync[] = [];
@@ -57,6 +68,45 @@ describe('backups', () => {
   });
 });
 
+describe('settings', () => {
+  it('are stored, read back and replaced', () => {
+    const db = track(openDatabase(path.join(tempDir(), 'neuron.db')));
+    expect(getSetting(db, 'colour')).toBeUndefined();
+    setSetting(db, 'colour', 'amber');
+    setSetting(db, 'colour', 'cyan');
+    expect(getSetting(db, 'colour')).toBe('cyan');
+  });
+});
+
+describe('backup destination', () => {
+  it('is the local folder until another one is chosen', () => {
+    const db = track(openDatabase(path.join(tempDir(), 'neuron.db')));
+    expect(backupDestination(db, '/local')).toEqual({ dir: '/local' });
+  });
+
+  it('is a NEURON-backups folder inside the chosen folder', () => {
+    const db = track(openDatabase(path.join(tempDir(), 'neuron.db')));
+    const disk = tempDir();
+    expect(chooseBackupDir(db, disk)).toBe(path.join(disk, BACKUP_FOLDER));
+    expect(backupDestination(db, '/local')).toEqual({ dir: path.join(disk, BACKUP_FOLDER) });
+  });
+
+  it('falls back to the local folder while the chosen one is missing (disk not mounted)', () => {
+    const db = track(openDatabase(path.join(tempDir(), 'neuron.db')));
+    const disk = tempDir();
+    chooseBackupDir(db, disk);
+    fs.rmSync(disk, { recursive: true });
+    expect(backupDestination(db, '/local')).toEqual({ dir: '/local', fallbackFrom: disk });
+  });
+
+  it('cannot be a folder that does not exist', () => {
+    const db = track(openDatabase(path.join(tempDir(), 'neuron.db')));
+    const missing = path.join(tempDir(), 'missing');
+    expect(() => chooseBackupDir(db, missing)).toThrow(`${missing} is not a folder`);
+    expect(getSetting(db, 'backup.dir')).toBeUndefined();
+  });
+});
+
 describe('restore', () => {
   it('brings the database back to the backup and keeps the replaced one', async () => {
     const dir = tempDir();
@@ -93,10 +143,10 @@ describe('restore', () => {
 });
 
 // The restore command of the real bundle, as a user would run it.
-describe.skipIf(process.platform === 'win32')('restore command', () => {
-  const runRestore = (socket: string, backup: string) =>
+describe.skipIf(process.platform === 'win32')('commands', () => {
+  const runCommand = (socket: string, ...args: string[]) =>
     new Promise<{ code: number | null; output: string }>((resolve) => {
-      const child = spawn(process.execPath, [outfile, 'restore', backup], {
+      const child = spawn(process.execPath, [outfile, ...args], {
         env: { ...process.env, NEURON_CORE_SOCKET: socket, NEURON_CORE_DATA: coreDataDir(socket) },
       });
       let output = '';
@@ -105,23 +155,36 @@ describe.skipIf(process.platform === 'win32')('restore command', () => {
       child.once('exit', (code) => resolve({ code, output }));
     });
 
-  it('refuses while the core is running', async () => {
+  it('restore refuses while the core is running', async () => {
     const socket = tempSocket();
     startCore(socket);
     await waitForHealth(socket);
     const backup = await createBackup(track(openDatabase(path.join(tempDir(), 'neuron.db'))), path.join(tempDir(), 'b'));
-    const { code, output } = await runRestore(socket, backup);
+    const { code, output } = await runCommand(socket, 'restore', backup);
     expect(code).toBe(1);
     expect(output).toContain('the core is running');
   });
 
-  it('restores when the core is stopped', async () => {
+  it('restore works when the core is stopped', async () => {
     const socket = tempSocket();
     const source = track(openDatabase(path.join(tempDir(), 'neuron.db')));
     note(source, 'restored by the command');
     const backup = await createBackup(source, path.join(tempDir(), 'b'));
-    const { code } = await runRestore(socket, backup);
+    const { code } = await runCommand(socket, 'restore', backup);
     expect(code).toBe(0);
     expect(notes(track(openDatabase(path.join(coreDataDir(socket), 'neuron.db'))))).toEqual(['restored by the command']);
+  });
+
+  it('set-backup-dir stores the folder, or explains why it cannot', async () => {
+    const socket = tempSocket();
+    const disk = tempDir();
+    const ok = await runCommand(socket, 'set-backup-dir', disk);
+    expect(ok.code).toBe(0);
+    expect(ok.output).toContain(`Backups will go to ${path.join(disk, BACKUP_FOLDER)}`);
+    expect(getSetting(track(openDatabase(path.join(coreDataDir(socket), 'neuron.db'))), 'backup.dir')).toBe(disk);
+
+    const bad = await runCommand(socket, 'set-backup-dir', path.join(disk, 'missing'));
+    expect(bad.code).toBe(1);
+    expect(bad.output).toContain('is not a folder');
   });
 });

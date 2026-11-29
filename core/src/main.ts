@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { restoreBackup, startBackupSchedule } from './backup';
+import { chooseBackupDir, restoreBackup, startBackupSchedule } from './backup';
 import { dataDir, databasePath, socketPath } from './config';
 import { openDatabase } from './db';
 import { buildServer } from './server';
@@ -63,9 +63,26 @@ async function restore(backupFile: string | undefined): Promise<void> {
   console.log(`Restored ${backupFile}. The replaced database was kept as ${databasePath()}.before-restore`);
 }
 
+// neuron-core set-backup-dir <folder>: backups go to <folder>/NEURON-backups from the next
+// one on (the running core reads the setting before each backup).
+async function setBackupDir(folder: string | undefined): Promise<void> {
+  if (!folder) throw new Error('usage: neuron-core set-backup-dir <folder>');
+  const db = openDatabase(databasePath());
+  try {
+    console.log(`Backups will go to ${chooseBackupDir(db, folder)}`);
+  } finally {
+    db.close();
+  }
+}
+
+const commands: Record<string, (argument?: string) => Promise<void>> = { restore, 'set-backup-dir': setBackupDir };
 const [command, argument] = process.argv.slice(2);
 const run =
-  command === undefined ? serve() : command === 'restore' ? restore(argument) : Promise.reject(new Error(`unknown command "${command}"`));
+  command === undefined
+    ? serve()
+    : commands[command]
+      ? commands[command](argument)
+      : Promise.reject(new Error(`unknown command "${command}"`));
 run.catch((error: unknown) => {
   console.error(`NEURON core: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

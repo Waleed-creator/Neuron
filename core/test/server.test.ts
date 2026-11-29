@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { socketPath } from '../src/config';
 import { buildServer } from '../src/server';
@@ -19,7 +20,7 @@ describe('core API', () => {
 
 describe('socket path', () => {
   it('lives in the private runtime directory', () => {
-    expect(socketPath({ XDG_RUNTIME_DIR: '/run/user/1000' })).toBe('/run/user/1000/neuron/core.sock');
+    expect(socketPath({ XDG_RUNTIME_DIR: '/run/user/1000' })).toBe(path.join('/run/user/1000', 'neuron', 'core.sock'));
   });
 
   it('can be overridden for tests', () => {

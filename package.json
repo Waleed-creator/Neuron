@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -42,6 +42,7 @@
     ],
     "files": [
       "main.js",
+      "core-client.js",
       "preload.js",
       "package.json",
       "renderer-dist/**/*",

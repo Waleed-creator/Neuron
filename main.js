@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { app, BrowserWindow, Menu, ipcMain, screen, shell } = require('electron');
+const { coreHealth } = require('./core-client');
 
 // Desktop mode: NEURON is launched by the GNOME extension "neuron-desktop@neuron",
 // which passes this flag and keeps the window as the bottom-most desktop layer.
@@ -26,6 +27,9 @@ const WALLPAPER_SCENE_DELAY_MS = 2500;
 const HANG_RELOAD_MS = 10000;
 const MAX_RENDERER_CRASHES = 3;
 const RENDERER_CRASH_WINDOW_MS = 60000;
+// At login the core and NEURON start side by side: give the core this long to answer.
+const CORE_CHECK_ATTEMPTS = 10;
+const CORE_CHECK_INTERVAL_MS = 1000;
 
 let mainWindow = null;
 let allowQuit = false;
@@ -59,6 +63,18 @@ process.stdout.on('error', () => {});
 process.on('uncaughtException', (error) => log('uncaught error:', error.stack || error));
 process.on('unhandledRejection', (error) => log('unhandled rejection:', error?.stack || error));
 
+// ---- core: NEURON's background service (systemd user unit neuron-core) -----------
+// The desktop works without it, so a core that is down is only logged.
+
+async function checkCore() {
+  for (let attempt = 1; ; attempt++) {
+    const health = await coreHealth();
+    if (health.ok) return log(`core ${health.version} is running`);
+    if (attempt === CORE_CHECK_ATTEMPTS) return log(`core not reachable: ${health.error}`);
+    await new Promise((resolve) => setTimeout(resolve, CORE_CHECK_INTERVAL_MS));
+  }
+}
+
 // ---- single instance and lifecycle ------------------------------------------------
 
 if (!app.requestSingleInstanceLock()) {
@@ -77,6 +93,7 @@ if (!app.requestSingleInstanceLock()) {
     log(`starting (${isDesktopMode ? 'desktop' : 'window'} mode, Electron ${process.versions.electron})`);
     Menu.setApplicationMenu(null);
     createWindow();
+    checkCore();
     if (isDesktopMode) {
       // Follow resolution changes so NEURON always covers the whole screen.
       const onDisplayChange = () => {

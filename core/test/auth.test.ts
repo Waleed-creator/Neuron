@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { MAX_FAILED_LOGINS, newRecoveryKey, normalizeRecoveryKey, SESSION_DAYS, userForToken } from '../src/auth';
+import { MAX_FAILED_LOGINS, newRecoveryKey, normalizeRecoveryKey, renewSession, SESSION_DAYS, userForToken } from '../src/auth';
 import { openDatabase } from '../src/db';
 import { buildServer } from '../src/server';
 
@@ -28,7 +28,7 @@ describe('household setup', () => {
     const res = await call('POST', '/v1/household/setup', { ...OWNER, username: '  Waleed ' });
     expect(res.statusCode).toBe(201);
     const { user, token, recoveryKey } = res.json();
-    expect(user).toEqual({ id: 1, username: 'waleed', name: 'Waleed', role: 'owner' });
+    expect(user).toEqual({ id: 1, username: 'waleed', name: 'Waleed', role: 'owner', recoveryKeyConfirmed: false });
     expect(recoveryKey).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}$/);
     expect((await call('GET', '/v1/auth/me', undefined, token)).json()).toEqual({ user });
     expect((await call('GET', '/v1/household')).json()).toEqual({ setUp: true });
@@ -145,4 +145,62 @@ describe('recovery key', () => {
     expect(key).not.toMatch(/[ILOU]/);
     expect(normalizeRecoveryKey('ab1o-il0u')).toBe('AB10110U');
   });
+});
+
+describe('sessions in use', () => {
+  it(`last ${SESSION_DAYS} days from their last use, not from sign in`, async () => {
+    const { db, setUp } = setup();
+    const { token } = await setUp();
+    const day = 24 * 60 * 60 * 1000;
+    const start = Date.now();
+    // Used every 20 days for 100 days: still valid.
+    for (let t = start + 20 * day; t <= start + 100 * day; t += 20 * day) {
+      expect(userForToken(db, token, t)).toBeDefined();
+      renewSession(db, token, t);
+    }
+    // Then not used for more than SESSION_DAYS: over.
+    expect(userForToken(db, token, start + 100 * day + SESSION_DAYS * day + 1)).toBeUndefined();
+  });
+});
+
+describe('recovery key confirmation', () => {
+  it('is pending after setup until the owner says the key is saved', async () => {
+    const { call, setUp } = setup();
+    const { token } = await setUp();
+    expect((await call('GET', '/v1/auth/me', undefined, token)).json().user.recoveryKeyConfirmed).toBe(false);
+    expect((await call('POST', '/v1/auth/recovery-key/confirm', undefined, token)).statusCode).toBe(204);
+    expect((await call('GET', '/v1/auth/me', undefined, token)).json().user.recoveryKeyConfirmed).toBe(true);
+    // Signing in again keeps it.
+    expect((await call('POST', '/v1/auth/login', OWNER)).json().user.recoveryKeyConfirmed).toBe(true);
+  });
+
+  it('needs a signed-in user', async () => {
+    const { call } = setup();
+    expect((await call('POST', '/v1/auth/recovery-key/confirm')).statusCode).toBe(401);
+    expect((await call('POST', '/v1/auth/recovery-key', { password: OWNER.password })).statusCode).toBe(401);
+  });
+});
+
+describe('a new recovery key', () => {
+  it('needs the password, replaces the old key and waits to be confirmed', async () => {
+    const { db, call, setUp } = setup();
+    const { token, recoveryKey: oldKey } = await setUp();
+    await call('POST', '/v1/auth/recovery-key/confirm', undefined, token);
+
+    const wrong = await call('POST', '/v1/auth/recovery-key', { password: 'not the password' }, token);
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.json()).toEqual({ error: 'invalid', message: 'Wrong password.' });
+
+    const res = await call('POST', '/v1/auth/recovery-key', { password: OWNER.password }, token);
+    expect(res.statusCode).toBe(200);
+    const { recoveryKey } = res.json();
+    expect(recoveryKey).not.toBe(oldKey);
+    expect((await call('GET', '/v1/auth/me', undefined, token)).json().user.recoveryKeyConfirmed).toBe(false);
+    expect(auditActions(db)).toContain('new recovery key made');
+
+    const withOld = await call('POST', '/v1/auth/recover', { username: 'waleed', recoveryKey: oldKey, newPassword: 'another pass 3!' });
+    expect(withOld.statusCode).toBe(401);
+    const withNew = await call('POST', '/v1/auth/recover', { username: 'waleed', recoveryKey, newPassword: 'another pass 3!' });
+    expect(withNew.statusCode).toBe(200);
+  }, 30_000);
 });

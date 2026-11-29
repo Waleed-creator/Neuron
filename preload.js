@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('neuron', {
     setup: (input) => ipcRenderer.invoke('core:setup', input),
     login: (input) => ipcRenderer.invoke('core:login', input),
     recover: (input) => ipcRenderer.invoke('core:recover', input),
+    newRecoveryKey: (input) => ipcRenderer.invoke('core:newRecoveryKey', input),
+    confirmRecoveryKey: () => ipcRenderer.invoke('core:confirmRecoveryKey'),
     logout: () => ipcRenderer.invoke('core:logout'),
   },
 });

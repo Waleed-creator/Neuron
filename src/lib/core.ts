@@ -1,7 +1,8 @@
 // The page's view of the NEURON core, through the preload bridge (preload.js).
 
 export type Role='owner'|'admin'|'member'|'child'
-export interface User{id:number;username:string;name:string;role:Role}
+// recoveryKeyConfirmed: false until the user says the newest recovery key is saved.
+export interface User{id:number;username:string;name:string;role:Role;recoveryKeyConfirmed:boolean}
 
 export type CoreState={core:'down'}|{core:'up';setUp:boolean;user:User|null}
 export type Failure={ok:false;error:string;message:string}
@@ -12,6 +13,8 @@ export interface CoreBridge{
   setup(input:{name:string;username:string;password:string}):Promise<Answer<{user:User;recoveryKey:string}>>
   login(input:{username:string;password:string}):Promise<Answer<{user:User}>>
   recover(input:{username:string;recoveryKey:string;newPassword:string}):Promise<Answer<{user:User;recoveryKey:string}>>
+  newRecoveryKey(input:{password:string}):Promise<Answer<{recoveryKey:string}>>
+  confirmRecoveryKey():Promise<Answer<{}>>
   logout():Promise<{ok:true}>
 }
 
@@ -22,6 +25,8 @@ const offline:CoreBridge={
   setup:async()=>missing,
   login:async()=>missing,
   recover:async()=>missing,
+  newRecoveryKey:async()=>missing,
+  confirmRecoveryKey:async()=>missing,
   logout:async()=>({ok:true}),
 }
 

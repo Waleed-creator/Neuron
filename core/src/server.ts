@@ -1,6 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
-import { AuthError, createSession, endSession, householdIsSetUp, login, recover, setUpHousehold, USERNAME, userForToken, type User } from './auth';
+import {
+  AuthError,
+  confirmRecoveryKey,
+  createSession,
+  endSession,
+  householdIsSetUp,
+  login,
+  makeNewRecoveryKey,
+  recover,
+  renewSession,
+  setUpHousehold,
+  USERNAME,
+  userForToken,
+  type User,
+} from './auth';
 import { schemaVersion } from './db';
 
 export interface ServerOptions {
@@ -63,8 +77,10 @@ export function buildServer({ version, db, logger = false }: ServerOptions): Fas
     const token = bearer(req);
     const user = token ? userForToken(db, token) : undefined;
     if (!user) return reply.status(401).send({ error: 'signed_out', message: 'Sign in again.' });
+    renewSession(db, token!);
     (req as FastifyRequest & { user: User }).user = user;
   };
+  const currentUser = (req: FastifyRequest) => (req as FastifyRequest & { user: User }).user;
 
   app.get('/v1/health', async () => ({
     status: 'ok',
@@ -104,7 +120,18 @@ export function buildServer({ version, db, logger = false }: ServerOptions): Fas
       recover(db, { username: req.body.username.trim().toLowerCase(), recoveryKey: req.body.recoveryKey, newPassword: req.body.newPassword }),
   );
 
-  app.get('/v1/auth/me', { preHandler: signedIn }, async (req) => ({ user: (req as FastifyRequest & { user: User }).user }));
+  app.get('/v1/auth/me', { preHandler: signedIn }, async (req) => ({ user: currentUser(req) }));
+
+  app.post<{ Body: { password: string } }>(
+    '/v1/auth/recovery-key',
+    { preHandler: signedIn, schema: body({ password: text(256) }) },
+    async (req) => ({ recoveryKey: await makeNewRecoveryKey(db, currentUser(req).id, req.body.password) }),
+  );
+
+  app.post('/v1/auth/recovery-key/confirm', { preHandler: signedIn }, async (req, reply) => {
+    confirmRecoveryKey(db, currentUser(req).id);
+    return reply.status(204).send();
+  });
 
   app.post('/v1/auth/logout', { preHandler: signedIn }, async (req, reply) => {
     endSession(db, bearer(req)!);

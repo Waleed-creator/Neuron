@@ -29,7 +29,7 @@ function Palette({onClose}:{onClose:()=>void}){
 
 const greeting=()=>{const h=new Date().getHours();return h>=5&&h<12?'Good morning':h>=12&&h<17?'Good afternoon':'Good evening'}
 
-export default function Dashboard({user,signOut}:{user:User;signOut:()=>void}){
+export default function Dashboard({user,signOut,openSettings}:{user:User;signOut:()=>void;openSettings:()=>void}){
   const [pal,setPal]=useState(false)
   useEffect(()=>{const k=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPal(p=>!p)}if(e.key==='Escape')setPal(false)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[])
   const nav=[['home','Home'],['chat','Assistant'],['grid','Modules'],['shield','Security'],['gear','Settings']]
@@ -37,7 +37,7 @@ export default function Dashboard({user,signOut}:{user:User;signOut:()=>void}){
     <motion.div className="side" initial={{x:-84}} animate={{x:0}} transition={{duration:.7,ease}}>
       <NeuronLogo size={34}/>
       <div style={{height:14}}/>
-      {nav.map(([i,l],k)=><button key={i} className={k===0?'on':''} title={l}>{k===0&&<motion.span layoutId="nav" className="pillx"/>}<Icon n={i}/></button>)}
+      {nav.map(([i,l],k)=><button key={i} className={k===0?'on':''} title={l} onClick={i==='gear'?openSettings:undefined}>{k===0&&<motion.span layoutId="nav" className="pillx"/>}<Icon n={i}/></button>)}
       <button style={{marginTop:'auto'}} title="Sign out" onClick={signOut}><Icon n="power"/></button>
     </motion.div>
     <motion.div className="main" variants={stagger} initial="hidden" animate="show">

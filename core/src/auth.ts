@@ -6,7 +6,9 @@ import { argon2id, argon2Verify } from 'hash-wasm';
 // fine for a login and very slow for someone guessing passwords from a stolen database.
 const ARGON2 = { parallelism: 1, iterations: 3, memorySize: 64 * 1024, hashLength: 32 } as const;
 
+// A session ends after this many days without use; each use moves the end forward.
 export const SESSION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_FAILED_LOGINS = 5;
 const LOCK_FIRST_MS = 30 * 1000;
 const LOCK_MAX_MS = 15 * 60 * 1000;
@@ -20,6 +22,8 @@ export interface User {
   username: string;
   name: string;
   role: Role;
+  // False until the user says the newest recovery key is saved: NEURON then asks for a new one.
+  recoveryKeyConfirmed: boolean;
 }
 
 export class AuthError extends Error {
@@ -71,18 +75,26 @@ export function createSession(db: DatabaseSync, userId: number, now = Date.now()
     tokenHash(token),
     userId,
     now,
-    now + SESSION_DAYS * 24 * 60 * 60 * 1000,
+    now + SESSION_DAYS * DAY_MS,
   );
   return token;
 }
 
 export function userForToken(db: DatabaseSync, token: string, now = Date.now()): User | undefined {
-  return db
-    .prepare(
-      `SELECT u.id, u.username, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
-    )
-    .get(tokenHash(token), now) as User | undefined;
+  const row = db
+    .prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    .get(tokenHash(token), now) as UserRow | undefined;
+  return row && toUser(row);
+}
+
+// Moves a live session's end to SESSION_DAYS from now, writing at most once a day.
+export function renewSession(db: DatabaseSync, token: string, now = Date.now()): void {
+  db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ? AND expires_at < ?').run(
+    now + SESSION_DAYS * DAY_MS,
+    tokenHash(token),
+    now,
+    now + (SESSION_DAYS - 1) * DAY_MS,
+  );
 }
 
 export function endSession(db: DatabaseSync, token: string): void {
@@ -102,20 +114,23 @@ export async function setUpHousehold(
   // Checked again after the slow hashing: two setups at once must not both succeed.
   if (householdIsSetUp(db)) throw new AuthError('already_set_up', 'NEURON is already set up on this computer.');
   const { lastInsertRowid } = db
-    .prepare("INSERT INTO users (username, name, role, password_hash, recovery_hash) VALUES (?, ?, 'owner', ?, ?)")
+    .prepare("INSERT INTO users (username, name, role, password_hash, recovery_hash, recovery_confirmed) VALUES (?, ?, 'owner', ?, ?, 0)")
     .run(input.username, input.name, passwordHash, recoveryHash);
   audit(db, input.username, 'household set up');
-  return { user: { id: Number(lastInsertRowid), username: input.username, name: input.name, role: 'owner' }, recoveryKey };
+  const user = { id: Number(lastInsertRowid), username: input.username, name: input.name, role: 'owner' as const };
+  return { user: { ...user, recoveryKeyConfirmed: false }, recoveryKey };
 }
 
-interface UserRow extends User {
+interface UserRow extends Omit<User, 'recoveryKeyConfirmed'> {
   password_hash: string;
   recovery_hash: string | null;
+  recovery_confirmed: 0 | 1;
   failed_logins: number;
   locked_until: number | null;
 }
 const findUser = (db: DatabaseSync, username: string) =>
   db.prepare('SELECT * FROM users WHERE username = ?').get(username) as UserRow | undefined;
+const findUserById = (db: DatabaseSync, id: number) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
 
 function assertNotLocked(user: UserRow | undefined, now: number): void {
   if (user?.locked_until && user.locked_until > now) {
@@ -134,7 +149,13 @@ function recordFailure(db: DatabaseSync, user: UserRow, now: number, what: strin
   audit(db, user.username, `${what} failed`, lockedUntil ? 'account locked' : undefined);
 }
 
-const toUser = ({ id, username, name, role }: UserRow): User => ({ id, username, name, role });
+const toUser = ({ id, username, name, role, recovery_confirmed }: UserRow): User => ({
+  id,
+  username,
+  name,
+  role,
+  recoveryKeyConfirmed: recovery_confirmed === 1,
+});
 
 export async function login(
   db: DatabaseSync,
@@ -173,7 +194,9 @@ export async function recover(
   const [passwordHash, recoveryHash] = await Promise.all([hashSecret(input.newPassword), hashSecret(normalizeRecoveryKey(recoveryKey))]);
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.prepare('UPDATE users SET password_hash = ?, recovery_hash = ?, failed_logins = 0, locked_until = NULL WHERE id = ?').run(
+    db.prepare(
+      'UPDATE users SET password_hash = ?, recovery_hash = ?, recovery_confirmed = 0, failed_logins = 0, locked_until = NULL WHERE id = ?',
+    ).run(
       passwordHash,
       recoveryHash,
       user.id,
@@ -185,5 +208,33 @@ export async function recover(
     db.exec('ROLLBACK');
     throw error;
   }
-  return { user: toUser(user), token: createSession(db, user.id, now), recoveryKey };
+  return { user: { ...toUser(user), recoveryKeyConfirmed: false }, token: createSession(db, user.id, now), recoveryKey };
+}
+
+// A signed-in user makes a new recovery key, for one that was lost or never saved. The
+// password is asked again, with the same lock as sign in. The old key stops working.
+export async function makeNewRecoveryKey(db: DatabaseSync, userId: number, password: string, now = Date.now()): Promise<string> {
+  const user = findUserById(db, userId);
+  if (!user) throw new AuthError('invalid', 'Sign in again.');
+  assertNotLocked(user, now);
+  if (!(await verifySecret(password, user.password_hash))) {
+    recordFailure(db, user, now, 'new recovery key');
+    throw new AuthError('invalid', 'Wrong password.');
+  }
+  const recoveryKey = newRecoveryKey();
+  const recoveryHash = await hashSecret(normalizeRecoveryKey(recoveryKey));
+  db.prepare('UPDATE users SET recovery_hash = ?, recovery_confirmed = 0, failed_logins = 0, locked_until = NULL WHERE id = ?').run(
+    recoveryHash,
+    user.id,
+  );
+  audit(db, user.username, 'new recovery key made');
+  return recoveryKey;
+}
+
+// The user says the newest recovery key is saved.
+export function confirmRecoveryKey(db: DatabaseSync, userId: number): void {
+  const user = findUserById(db, userId);
+  if (!user || user.recovery_confirmed === 1) return;
+  db.prepare('UPDATE users SET recovery_confirmed = 1 WHERE id = ?').run(userId);
+  audit(db, user.username, 'recovery key saved');
 }

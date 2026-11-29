@@ -57,4 +57,13 @@ export const migrations: Migration[] = [
       CREATE INDEX sessions_user ON sessions (user_id);
     `,
   },
+  {
+    version: 4,
+    name: 'recovery key confirmation',
+    // 0 from the moment a recovery key is made until its owner says it is saved. Keys made
+    // before this migration were already shown and confirmed on screen.
+    sql: `
+      ALTER TABLE users ADD COLUMN recovery_confirmed INTEGER NOT NULL DEFAULT 1 CHECK (recovery_confirmed IN (0, 1));
+    `,
+  },
 ];

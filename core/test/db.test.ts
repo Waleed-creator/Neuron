@@ -69,3 +69,14 @@ describe('migrations', () => {
     expect(() => openDatabase(file, [])).toThrow('the database is from a newer NEURON (schema 1, this core knows 0)');
   });
 });
+
+describe('migration 4', () => {
+  it('counts the recovery keys of existing users as saved', () => {
+    const file = tempDb();
+    const before = openDatabase(file, migrations.slice(0, 3));
+    before.prepare("INSERT INTO users (username, name, role, password_hash) VALUES ('waleed', 'W', 'owner', 'x')").run();
+    before.close();
+    const after = track(openDatabase(file));
+    expect(after.prepare('SELECT recovery_confirmed FROM users').get()).toEqual({ recovery_confirmed: 1 });
+  });
+});

@@ -30,7 +30,15 @@ app.whenReady().then(async () => {
   const js = (code) => wc.executeJavaScript(code);
   const bodyText = () => js('document.body.innerText');
   const until = async (text, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await bodyText()).includes(text)) return true; await wait(150); } return false; };
-  const click = (text) => js(`(() => { const e = [...document.querySelectorAll('button,.chk')].find(e => e.textContent.trim() === ${JSON.stringify(text)}); if (!e) return false; e.click(); return true; })()`);
+  // Waits up to 3 s for the button: after a request its label comes back with an animation.
+  const click = async (text) => {
+    const end = Date.now() + 3000;
+    do {
+      if (await js(`(() => { const e = [...document.querySelectorAll('button,.chk')].find(e => e.textContent.trim() === ${JSON.stringify(text)}); if (!e) return false; e.click(); return true; })()`)) return true;
+      await wait(100);
+    } while (Date.now() < end);
+    return false;
+  };
   const fill = async (label, value) => { const ok = await js(`(() => { const l = [...document.querySelectorAll('.field label')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return false; l.parentElement.querySelector('input').focus(); return true; })()`); if (ok) { wc.insertText(value); await wait(80); } return ok; };
   const shot = async (name) => { await wait(1200); fs.writeFileSync(path.join(work, 'shots', name), (await wc.capturePage()).toPNG()); };
   const open = async () => { await win.loadFile(path.join(repo, 'renderer-dist/index.html')); };
@@ -44,12 +52,37 @@ app.whenReady().then(async () => {
   await fill('Your name', 'Waleed'); await fill('Username', 'Waleed'); await fill('Password', 'correct horse 1!'); await fill('Confirm password', 'correct horse 1!');
   await click('Create owner account');
   check(await until('Save your recovery key'), 'setup shows the recovery key'); await shot('2-key.png');
-  const key = await js("document.querySelector('.rkey')?.textContent || ''");
-  check(/^([0-9A-Z]{4}-){5}[0-9A-Z]{4}$/.test(key), `recovery key looks right (${key})`);
+  const firstKey = await js("document.querySelector('.rkey')?.textContent || ''");
+  check(/^([0-9A-Z]{4}-){5}[0-9A-Z]{4}$/.test(firstKey), `recovery key looks right (${firstKey})`);
+
+  // NEURON closes (power cut) before the key is marked saved: it must ask for a new key.
+  await open();
+  check(await until('Make a new recovery key') && (await bodyText()).includes('was not saved'), 'a key never marked saved asks for a new one at start');
+  await shot('7-unsaved.png');
+  await click('Not now'); check(await until('Ask NEURON'), '"Not now" goes on to the dashboard');
+  await open(); check(await until('Make a new recovery key'), 'and it asks again at the next start');
+  await fill('Password', 'not the password'); await click('Make a new key');
+  check(await until('Wrong password.'), 'a new key needs the right password');
+  await fill('Password', 'correct horse 1!'); await click('Make a new key');
+  check(await until('Your new recovery key'), 'the right password shows a new key');
+  let key = await js("document.querySelector('.rkey')?.textContent || ''");
+  check(key && key !== firstKey, 'the new key differs from the unsaved one');
+
   await click('Continue'); await wait(300);
   check((await bodyText()).includes('Save the key first'), 'Continue is refused until the key is marked saved');
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
-  check(await until('Waleed'), 'setup ends on the dashboard with the name'); await shot('3-dash.png');
+  check(await until('Waleed'), 'saving the key ends on the dashboard with the name'); await shot('3-dash.png');
+  await open(); check(await until('Ask NEURON') && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the dashboard');
+
+  // Settings: a new key at any time.
+  await js("document.querySelector('button[title=\"Settings\"]').click()");
+  check(await until('Your account on this computer.') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
+  await click('Make a new recovery key'); check(await until('will stop working'), 'Settings can make a new key');
+  await fill('Password', 'correct horse 1!'); await click('Make a new key'); await until('Your new recovery key');
+  const settingsKey = await js("document.querySelector('.rkey')?.textContent || ''");
+  check(settingsKey && settingsKey !== key, 'Settings made a different key');
+  key = settingsKey;
+  await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await until('Ask NEURON'), 'and returns to the dashboard');
 
   const mode = fs.statSync(sessionFile).mode & 0o777;
   check(mode === 0o600, `session file is private (${mode.toString(8)})`);

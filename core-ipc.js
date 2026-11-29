@@ -10,6 +10,7 @@ const { coreHealth, coreRequest } = require('./core-client');
 // Sign in, setup and recovery each run a deliberately slow password check in the core.
 const AUTH_TIMEOUT_MS = 15000;
 const CORE_DOWN = { ok: false, error: 'core_down', message: 'The NEURON core is not answering. Try again in a moment.' };
+const SIGNED_OUT = { ok: false, error: 'signed_out', message: 'Sign in again.' };
 const pick = (input, keys) => Object.fromEntries(keys.map((key) => [key, String(input?.[key] ?? '')]));
 
 // At login the core and NEURON start side by side: by default the core gets 10 s to answer.
@@ -43,11 +44,28 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     }
   }
 
+  // The token is on disk before it replaces the old file, and so is the folder entry, so a
+  // power cut right after sign in cannot leave the session file empty or missing.
   function saveToken(token) {
+    const dir = path.dirname(sessionFile);
+    const temporary = `${sessionFile}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(sessionFile), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(`${sessionFile}.tmp`, token, { mode: 0o600 });
-      fs.renameSync(`${sessionFile}.tmp`, sessionFile);
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.rmSync(temporary, { force: true });
+      const fd = fs.openSync(temporary, 'w', 0o600);
+      try {
+        fs.writeSync(fd, token);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(temporary, sessionFile);
+      const dirFd = fs.openSync(dir, 'r');
+      try {
+        fs.fsyncSync(dirFd);
+      } finally {
+        fs.closeSync(dirFd);
+      }
     } catch (error) {
       log('could not save the session:', error.message); // signed in until NEURON restarts
     }
@@ -63,6 +81,20 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     const { token, ...rest } = res.data;
     saveToken(token);
     return { ok: true, ...rest };
+  }
+
+  // A request for the signed-in user, with this computer's session.
+  async function signedInCall(urlPath, body) {
+    const token = readToken();
+    if (!token) return SIGNED_OUT;
+    const res = await coreRequest('POST', urlPath, { body, token, timeoutMs: AUTH_TIMEOUT_MS });
+    if (res.status === 0) return CORE_DOWN;
+    if (res.status === 401 && res.data?.error === 'signed_out') {
+      forgetToken();
+      return SIGNED_OUT;
+    }
+    if (res.status >= 400) return { ok: false, error: res.data?.error || 'error', message: res.data?.message || 'Something went wrong.' };
+    return { ok: true, ...(res.data || {}) };
   }
 
   function handleCoreRequests() {
@@ -88,6 +120,8 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     ipcMain.handle('core:recover', (_event, input) =>
       authCall('/v1/auth/recover', pick(input, ['username', 'recoveryKey', 'newPassword'])),
     );
+    ipcMain.handle('core:newRecoveryKey', (_event, input) => signedInCall('/v1/auth/recovery-key', pick(input, ['password'])));
+    ipcMain.handle('core:confirmRecoveryKey', () => signedInCall('/v1/auth/recovery-key/confirm'));
     ipcMain.handle('core:logout', async () => {
       const token = readToken();
       if (token) await coreRequest('POST', '/v1/auth/logout', { token });

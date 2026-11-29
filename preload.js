@@ -12,4 +12,13 @@ contextBridge.exposeInMainWorld('neuron', {
   sceneChanged(scene) {
     ipcRenderer.send('neuron:scene', String(scene));
   },
+  // The NEURON core: household setup and sign in. The session token stays in the main
+  // process; the page only gets the user and the answers.
+  core: {
+    state: () => ipcRenderer.invoke('core:state'),
+    setup: (input) => ipcRenderer.invoke('core:setup', input),
+    login: (input) => ipcRenderer.invoke('core:login', input),
+    recover: (input) => ipcRenderer.invoke('core:recover', input),
+    logout: () => ipcRenderer.invoke('core:logout'),
+  },
 });

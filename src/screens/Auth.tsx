@@ -1,79 +1,98 @@
 import {useState} from 'react'
 import {AnimatePresence,motion} from 'framer-motion'
-import {AuthLayout,Glass,Stack,Rise,Field,Btn,Check,Strength,pwValid,score} from '../components/ui'
-import {Go,User} from '../types'
-import {api} from '../lib/mockApi'
-const emailOk=(v:string)=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
+import {AuthLayout,Glass,Stack,Rise,Field,Btn,Check,Strength} from '../components/ui'
+import {Go} from '../types'
+import {core,cleanUsername,PASSWORD_MIN,USERNAME,User} from '../lib/core'
 
-export function Register({go,setUser}:{go:Go;setUser:(u:User)=>void}){
-  const [f,setF]=useState({n:'',e:'',p:'',c:'',t:false}),[er,setEr]=useState<Record<string,string>>({}),[ld,setLd]=useState(false),[fail,setFail]=useState('')
-  const set=(k:string)=>(v:any)=>{setF(s=>({...s,[k]:v}));if(er[k])setEr(e=>({...e,[k]:''}))}
-  const submit=async(ev:React.FormEvent)=>{ev.preventDefault()
-    setFail('')
-    const e:Record<string,string>={}
-    if(f.n.trim().length<2)e.n='Enter your full name'
-    if(!emailOk(f.e.trim()))e.e='Enter a valid email address'
-    if(!pwValid(f.p))e.p='Min 10 characters, with a number and a symbol'
-    if(!f.c||f.c!==f.p)e.c='Passwords do not match'
-    if(!f.t)e.t='Please accept the Terms and Privacy Policy'
+type Errors=Record<string,string>
+const usernameError=(v:string)=>USERNAME.test(cleanUsername(v))?'':'3 to 32 characters: letters, digits, dots, dashes or underscores'
+const passwordError=(v:string)=>v.length>=PASSWORD_MIN?'':`At least ${PASSWORD_MIN} characters`
+const only=(e:Errors)=>Object.fromEntries(Object.entries(e).filter(([,v])=>v))
+
+const Alert=({text}:{text:string})=>(
+  <AnimatePresence>{text&&<motion.div className="alert" role="alert" initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}>{text}</motion.div>}</AnimatePresence>)
+
+function Card({title,sub,children,onSubmit}:{title:string;sub:string;children:React.ReactNode;onSubmit?:(e:React.FormEvent)=>void}){
+  const inner=<Stack>
+    <Rise><h1>{title}</h1><p className="sub" style={{marginTop:6,fontSize:14}}>{sub}</p></Rise>
+    <div className="stack">{children}</div>
+  </Stack>
+  return(<AuthLayout><Glass className="formcard pad">{onSubmit?<form onSubmit={onSubmit} noValidate>{inner}</form>:inner}</Glass></AuthLayout>)}
+
+// First run: the household's owner.
+export function Setup({go,done}:{go:Go;done:(user:User,recoveryKey:string)=>void}){
+  const [f,setF]=useState({n:'',u:'',p:'',c:''}),[er,setEr]=useState<Errors>({}),[ld,setLd]=useState(false),[fail,setFail]=useState('')
+  const set=(k:keyof typeof f)=>(v:string)=>{setF(s=>({...s,[k]:v}));setEr(e=>({...e,[k]:''}))}
+  const submit=async(ev:React.FormEvent)=>{ev.preventDefault();setFail('')
+    const e=only({n:f.n.trim()?'':'Enter your name',u:usernameError(f.u),p:passwordError(f.p),c:f.c===f.p?'':'Passwords do not match'})
     setEr(e);if(Object.keys(e).length)return
     setLd(true)
-    try{
-      const email=f.e.trim().toLowerCase()
-      await api.register(f.n.trim(),email,f.p)
-      setLd(false)
-      setUser({name:f.n.trim(),email})
-      go('verify')
-    }catch(err){
-      setFail(err instanceof Error?err.message:'Account registration failed. Please try again.')
-      setLd(false)
-    }
+    const res=await core.setup({name:f.n.trim(),username:cleanUsername(f.u),password:f.p})
+    setLd(false)
+    if(res.ok)done(res.user,res.recoveryKey)
+    else setFail(res.message)
   }
-  return(
-  <AuthLayout>
-    <Glass className="formcard pad"><form onSubmit={submit} noValidate>
-      <Stack>
-        <Rise><h1>Create account</h1><p className="sub" style={{marginTop:6,fontSize:14}}>It takes less than a minute.</p></Rise>
-        <div className="stack">
-          <Field label="Full name" value={f.n} onChange={set('n')} error={er.n} auto="name"/>
-          <Field label="Email address" type="email" value={f.e} onChange={set('e')} error={er.e} auto="email"/>
-          <Field label="Password" type="password" value={f.p} onChange={set('p')} error={er.p} auto="new-password"/>
-          <AnimatePresence>{f.p&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}><Strength v={f.p}/></motion.div>}</AnimatePresence>
-          <Field label="Confirm password" type="password" value={f.c} onChange={set('c')} error={er.c} auto="new-password"/>
-          <Check on={f.t} set={set('t')} error={er.t}>I agree to the <span className="lnk">Terms</span> &amp; <span className="lnk">Privacy Policy</span></Check>
-          <AnimatePresence>{fail&&<motion.div className="alert" initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}>{fail}</motion.div>}</AnimatePresence>
-          <Rise><Btn full loading={ld} type="submit">Create account</Btn></Rise>
-          <Rise className="rowb" style={{justifyContent:'center',fontSize:13,color:'var(--mu)'}}>Already registered?&nbsp;<button type="button" className="lnk" onClick={()=>go('signin')}>Sign in</button></Rise>
-        </div>
-      </Stack>
-    </form></Glass>
-  </AuthLayout>)}
+  return(<Card title="Set up NEURON" sub="You become the owner of NEURON on this computer. Everything stays on this computer." onSubmit={submit}>
+    <Field label="Your name" value={f.n} onChange={set('n')} error={er.n} auto="name"/>
+    <Field label="Username" value={f.u} onChange={set('u')} error={er.u} auto="username"/>
+    <Field label="Password" type="password" value={f.p} onChange={set('p')} error={er.p} auto="new-password"/>
+    <AnimatePresence>{f.p&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}><Strength v={f.p}/></motion.div>}</AnimatePresence>
+    <Field label="Confirm password" type="password" value={f.c} onChange={set('c')} error={er.c} auto="new-password"/>
+    <Alert text={fail}/>
+    <Rise><Btn full loading={ld} type="submit">Create owner account</Btn></Rise>
+    <Rise className="rowb" style={{justifyContent:'center'}}><button type="button" className="lnk" onClick={()=>go('welcome')}>Back</button></Rise>
+  </Card>)}
 
-export function SignIn({go,setUser}:{go:Go;setUser:(u:User)=>void}){
-  const [e,setE]=useState(''),[p,setP]=useState(''),[tr,setTr]=useState(true),[er,setEr]=useState<Record<string,string>>({}),[ld,setLd]=useState(false),[fail,setFail]=useState('')
+export function SignIn({go,done}:{go:Go;done:(user:User)=>void}){
+  const [u,setU]=useState(''),[p,setP]=useState(''),[er,setEr]=useState<Errors>({}),[ld,setLd]=useState(false),[fail,setFail]=useState('')
   const submit=async(ev:React.FormEvent)=>{ev.preventDefault();setFail('')
-    const x:Record<string,string>={};if(!emailOk(e))x.e='Enter a valid email address';if(!p)x.p='Password is required'
-    setEr(x);if(Object.keys(x).length)return
+    const e=only({u:u.trim()?'':'Enter your username',p:p?'':'Enter your password'})
+    setEr(e);if(Object.keys(e).length)return
     setLd(true)
-    try{
-      await api.signIn(e,p)
-      const email=e.trim().toLowerCase()
-      setLd(false);setUser({name:email.split('@')[0],email});go('pair')
-    }catch(err){setFail(err instanceof Error?err.message:'Sign in failed. Please try again.');setLd(false)}
+    const res=await core.login({username:cleanUsername(u),password:p})
+    setLd(false)
+    if(res.ok)done(res.user)
+    else{setFail(res.message);setP('')}
   }
-  return(
-  <AuthLayout>
-    <Glass className="formcard pad"><form onSubmit={submit} noValidate>
-      <Stack>
-        <Rise><h1>Sign in</h1><p className="sub" style={{marginTop:6,fontSize:14}}>Use the account you registered with.</p></Rise>
-        <div className="stack">
-          <Field label="Email address" type="email" value={e} onChange={v=>{setE(v);setEr(x=>({...x,e:''}))}} error={er.e} auto="email"/>
-          <Field label="Password" type="password" value={p} onChange={v=>{setP(v);setEr(x=>({...x,p:''}))}} error={er.p} auto="current-password"/>
-          <Rise className="rowb"><Check on={tr} set={setTr}>Remember trusted device</Check><button type="button" className="lnk">Forgot password?</button></Rise>
-          <AnimatePresence>{fail&&<motion.div className="alert" initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}>{fail}</motion.div>}</AnimatePresence>
-          <Rise><Btn full loading={ld} type="submit">Sign in</Btn></Rise>
-          <Rise className="rowb" style={{justifyContent:'center',fontSize:13,color:'var(--mu)'}}>New to NEURON?&nbsp;<button type="button" className="lnk" onClick={()=>go('register')}>Create account</button></Rise>
-        </div>
-      </Stack>
-    </form></Glass>
-  </AuthLayout>)}
+  return(<Card title="Sign in" sub="Sign in to NEURON on this computer." onSubmit={submit}>
+    <Field label="Username" value={u} onChange={v=>{setU(v);setEr(e=>({...e,u:''}))}} error={er.u} auto="username"/>
+    <Field label="Password" type="password" value={p} onChange={v=>{setP(v);setEr(e=>({...e,p:''}))}} error={er.p} auto="current-password"/>
+    <Alert text={fail}/>
+    <Rise><Btn full loading={ld} type="submit">Sign in</Btn></Rise>
+    <Rise className="rowb" style={{justifyContent:'center'}}><button type="button" className="lnk" onClick={()=>go('recover')}>Forgot password?</button></Rise>
+  </Card>)}
+
+// A new password with the recovery key. The key is used up and a new one is shown.
+export function Recover({go,done}:{go:Go;done:(user:User,recoveryKey:string)=>void}){
+  const [f,setF]=useState({u:'',k:'',p:'',c:''}),[er,setEr]=useState<Errors>({}),[ld,setLd]=useState(false),[fail,setFail]=useState('')
+  const set=(k:keyof typeof f)=>(v:string)=>{setF(s=>({...s,[k]:v}));setEr(e=>({...e,[k]:''}))}
+  const submit=async(ev:React.FormEvent)=>{ev.preventDefault();setFail('')
+    const e=only({u:f.u.trim()?'':'Enter your username',k:f.k.trim()?'':'Enter your recovery key',p:passwordError(f.p),c:f.c===f.p?'':'Passwords do not match'})
+    setEr(e);if(Object.keys(e).length)return
+    setLd(true)
+    const res=await core.recover({username:cleanUsername(f.u),recoveryKey:f.k,newPassword:f.p})
+    setLd(false)
+    if(res.ok)done(res.user,res.recoveryKey)
+    else setFail(res.message)
+  }
+  return(<Card title="Reset your password" sub="Use the recovery key you saved when NEURON was set up." onSubmit={submit}>
+    <Field label="Username" value={f.u} onChange={set('u')} error={er.u} auto="username"/>
+    <Field label="Recovery key" value={f.k} onChange={set('k')} error={er.k} auto="off"/>
+    <Field label="New password" type="password" value={f.p} onChange={set('p')} error={er.p} auto="new-password"/>
+    <Field label="Confirm new password" type="password" value={f.c} onChange={set('c')} error={er.c} auto="new-password"/>
+    <Alert text={fail}/>
+    <Rise><Btn full loading={ld} type="submit">Reset password</Btn></Rise>
+    <Rise className="rowb" style={{justifyContent:'center'}}><button type="button" className="lnk" onClick={()=>go('signin')}>Back to sign in</button></Rise>
+  </Card>)}
+
+// Shown once, right after setup or a reset: the core keeps only a hash of the key.
+export function RecoveryKey({value,renewed,next}:{value:string;renewed:boolean;next:()=>void}){
+  const [saved,setSaved]=useState(false),[copied,setCopied]=useState(false),[er,setEr]=useState('')
+  const copy=async()=>{try{await navigator.clipboard.writeText(value);setCopied(true)}catch{setCopied(false)}}
+  return(<Card title={renewed?'Your new recovery key':'Save your recovery key'}
+    sub={renewed?'Your old key no longer works. Keep this one somewhere safe.':'If you forget your password, this key is the only way back in. NEURON shows it only now.'}>
+    <Rise><div className="rkey" aria-label="Recovery key">{value}</div></Rise>
+    <Rise><Btn full v="g" type="button" onClick={copy}>{copied?'Copied':'Copy key'}</Btn></Rise>
+    <Check on={saved} set={v=>{setSaved(v);setEr('')}} error={er}>I have saved my recovery key somewhere safe</Check>
+    <Rise><Btn full type="button" onClick={()=>saved?next():setEr('Save the key first: NEURON cannot show it again')}>Continue</Btn></Rise>
+  </Card>)}

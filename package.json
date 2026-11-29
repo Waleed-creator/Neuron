@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.1.10",
+  "version": "1.2.0",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -10,6 +10,7 @@
     "build": "npm run typecheck && vite build && node core/build.mjs",
     "typecheck": "tsc --noEmit && tsc -p core",
     "test": "vitest run",
+    "e2e": "npm run build && electron e2e/signin",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --linux deb"
   },
@@ -43,6 +44,7 @@
     "files": [
       "main.js",
       "core-client.js",
+      "core-ipc.js",
       "preload.js",
       "package.json",
       "renderer-dist/**/*",

@@ -75,7 +75,6 @@ export function Field({label,value,onChange,type='text',error,auto}:{label:strin
   </motion.div>)}
 
 export const score=(v:string)=>[v.length>=10,/\d/.test(v),/[^\w\s]/.test(v),/[a-z]/.test(v)&&/[A-Z]/.test(v)].filter(Boolean).length
-export const pwValid=(v:string)=>v.length>=10&&/\d/.test(v)&&/[^\w\s]/.test(v)
 export function Strength({v}:{v:string}){
   const s=score(v),col=['#DB4455','#DB4455','#E5A000','#202735','#159B69'][s]
   return <div className="str">{[0,1,2,3].map(i=><motion.i key={i} animate={{background:i<s?col:'rgba(130,170,255,.14)',boxShadow:i<s?`0 0 8px ${col}66`:'0 0 0 rgba(0,0,0,0)'}}/>)}<span style={{color:col}}>{['','Weak','Fair','Good','Strong'][s]}</span></div>}
@@ -89,7 +88,6 @@ export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;
     <AnimatePresence>{error&&<motion.p className="ferr" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}>{error}</motion.p>}</AnimatePresence>
   </motion.div>)}
 
-export const Chip=({tone='n',children}:{tone?:'n'|'a'|'ok'|'er';children:ReactNode})=><span className={'chip '+tone}><i/>{children}</span>
 
 export function AuthLayout({children}:{children:ReactNode}){
   return(<Screen>

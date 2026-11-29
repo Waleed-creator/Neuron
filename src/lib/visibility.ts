@@ -12,6 +12,7 @@ declare global {
     neuron?: {
       onVisibility(callback: (state: Visibility) => void): () => void
       sceneChanged(scene: string): void
+      core: import('./core').CoreBridge
     }
   }
 }

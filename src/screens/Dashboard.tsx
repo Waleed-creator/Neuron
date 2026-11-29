@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {AnimatePresence,motion} from 'framer-motion'
 import {Screen,Glass,Icon,NeuronLogo,ease,rise,stagger} from '../components/ui'
-import {Go,User} from '../types'
+import {User} from '../lib/core'
 
 // The assistant's core, at rest. It stays still until the assistant is connected and has
 // something to show, so an idle desktop costs nothing.
@@ -29,7 +29,7 @@ function Palette({onClose}:{onClose:()=>void}){
 
 const greeting=()=>{const h=new Date().getHours();return h>=5&&h<12?'Good morning':h>=12&&h<17?'Good afternoon':'Good evening'}
 
-export default function Dashboard({go,user}:{go:Go;user:User}){
+export default function Dashboard({user,signOut}:{user:User;signOut:()=>void}){
   const [pal,setPal]=useState(false)
   useEffect(()=>{const k=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPal(p=>!p)}if(e.key==='Escape')setPal(false)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[])
   const nav=[['home','Home'],['chat','Assistant'],['grid','Modules'],['shield','Security'],['gear','Settings']]
@@ -38,7 +38,7 @@ export default function Dashboard({go,user}:{go:Go;user:User}){
       <NeuronLogo size={34}/>
       <div style={{height:14}}/>
       {nav.map(([i,l],k)=><button key={i} className={k===0?'on':''} title={l}>{k===0&&<motion.span layoutId="nav" className="pillx"/>}<Icon n={i}/></button>)}
-      <button style={{marginTop:'auto'}} title="Secure logout" onClick={()=>go('welcome')}><Icon n="power"/></button>
+      <button style={{marginTop:'auto'}} title="Sign out" onClick={signOut}><Icon n="power"/></button>
     </motion.div>
     <motion.div className="main" variants={stagger} initial="hidden" animate="show">
       <motion.div className="hd" variants={rise}><h1 style={{fontSize:30}}>{greeting()}, {user.name}</h1></motion.div>

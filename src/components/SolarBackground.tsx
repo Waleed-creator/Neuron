@@ -8,7 +8,7 @@ export default function SolarBackground(){
   useEffect(()=>{
     const bc=baseRef.current!,b=bc.getContext('2d')!,cv=ref.current!,x=cv.getContext('2d')!,rm=matchMedia('(prefers-reduced-motion:reduce)').matches,G=48,R=Math.random
     type Tr={p:{x:number;y:number}[];c:number[];L:number}
-    let W=0,H=0,D=1,trs:Tr[]=[],pk:{tr:number;d:number;v:number;c:string}[]=[],rings:{x:number;y:number;r:number}[]=[],raf=0,last=0,fc=0,acc='#FF9F1C'
+    let W=0,H=0,D=1,trs:Tr[]=[],pk:{tr:number;d:number;v:number;c:string}[]=[],raf=0,last=0,fc=0,acc='#FF9F1C'
     const snap=(v:number)=>Math.round(v/G)*G
     function build(){
       trs=[];const n=Math.max(8,Math.min(24,Math.floor(W*H/80000)))
@@ -32,28 +32,23 @@ export default function SolarBackground(){
     const IDLE_MS=8000,INPUT=['pointermove','pointerdown','keydown','wheel']
     let speed=1,lastInput=performance.now(),running=false
     const wake=()=>{lastInput=performance.now();if(!running&&!rm){running=true;last=0;raf=requestAnimationFrame(fr)}}
-    // Success pulse (pairing complete), sent by the screens.
-    const ev=(e:any)=>{rings.push({x:e.detail.x,y:e.detail.y,r:0});wake()}
     const resize=()=>{size();wake()}
-    size();addEventListener('resize',resize);addEventListener('neuron:burst',ev)
+    size();addEventListener('resize',resize)
     for(const n of INPUT)addEventListener(n,wake,{passive:true})
     // Frame rate is capped for the whole page in lib/visibility.ts; motion here is time-based (dt).
     function fr(t:number){
       const dt=Math.min(40,t-last||16)/1000;last=t;if(fc++%30===0)acc=(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||acc)
-      const idle=performance.now()-lastInput>IDLE_MS&&rings.length===0
+      const idle=performance.now()-lastInput>IDLE_MS
       speed+=((idle?0:1)-speed)*Math.min(1,dt*2.5)
       x.clearRect(0,0,W,H)
       for(const p of pk){const tr=trs[p.tr];if(!rm)p.d=(p.d+p.v*dt*speed)%tr.L
         x.lineCap='round';for(let k=0;k<9;k++){const a=pos(tr,Math.max(0,p.d-(k+1)*5)),q=pos(tr,Math.max(0,p.d-k*5));x.strokeStyle=p.c==='acc'?acc:p.c;x.globalAlpha=(1-k/9)*.85;x.lineWidth=2;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(q.x,q.y);x.stroke()}
         const h=pos(tr,p.d);x.globalAlpha=.22;x.fillStyle=p.c==='acc'?acc:p.c;x.beginPath();x.arc(h.x,h.y,7,0,6.283);x.fill();x.globalAlpha=1;x.beginPath();x.arc(h.x,h.y,2.6,0,6.283);x.fill()}
       x.globalAlpha=1
-      for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.r+=6.5*dt*60;if(r.r>340){rings.splice(i,1);continue}const a=1-r.r/340
-        x.lineWidth=1.6;x.strokeStyle=T.ok;x.globalAlpha=a*.7;x.beginPath();x.arc(r.x,r.y,r.r,0,6.283);x.stroke()
-        if(r.r>20){x.strokeStyle=T.cyan;x.globalAlpha=a*.5;x.beginPath();x.arc(r.x,r.y,r.r-20,0,6.283);x.stroke()}x.globalAlpha=1}
       if(rm)return
       if(idle&&speed<.02){running=false;return} // the last frame stays on screen
       raf=requestAnimationFrame(fr)}
     if(!rm){running=true;raf=requestAnimationFrame(fr)}
-    return()=>{cancelAnimationFrame(raf);removeEventListener('resize',resize);removeEventListener('neuron:burst',ev);for(const n of INPUT)removeEventListener(n,wake)}
+    return()=>{cancelAnimationFrame(raf);removeEventListener('resize',resize);for(const n of INPUT)removeEventListener(n,wake)}
   },[])
-  return(<><div className="solar"/>{['sun','auth','verify','scan','ok','dash'].map(k=><div key={k} className={'sc sc-'+k}/>)}<TechnicalGrid/><canvas ref={baseRef} className="cosmos"/><canvas ref={ref} className="cosmos"/></>)}
+  return(<><div className="solar"/>{['sun','auth','dash'].map(k=><div key={k} className={'sc sc-'+k}/>)}<TechnicalGrid/><canvas ref={baseRef} className="cosmos"/><canvas ref={ref} className="cosmos"/></>)}

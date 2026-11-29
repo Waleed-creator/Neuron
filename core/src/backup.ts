@@ -64,9 +64,20 @@ export async function createBackup(db: DatabaseSync, dir: string, at = new Date(
   const partial = `${file}.partial`;
   fs.rmSync(partial, { force: true }); // left by a backup that was cut off
   await backup(db, partial);
+  // The copy is a WAL database like the live one, and opening it later (to check or
+  // restore it) would leave -wal and -shm files beside it: make it a plain single file.
+  const copy = new DatabaseSync(partial);
+  try {
+    copy.exec('PRAGMA journal_mode = DELETE');
+  } finally {
+    copy.close();
+  }
   fs.chmodSync(partial, 0o600);
   fs.renameSync(partial, file);
-  for (const old of listBackups(dir).slice(KEEP_BACKUPS)) fs.rmSync(path.join(dir, old), { force: true });
+  for (const old of listBackups(dir).slice(KEEP_BACKUPS)) {
+    // Older backups may still have -wal and -shm files beside them.
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(path.join(dir, old + suffix), { force: true });
+  }
   db.prepare("INSERT INTO audit_log (actor, action, detail) VALUES ('core', 'backup created', ?)").run(path.basename(file));
   return file;
 }

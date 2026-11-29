@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { outfile } from '../build.mjs';
 import {
@@ -44,6 +44,28 @@ describe('backups', () => {
     expect(copy.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
     if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     expect(db.prepare("SELECT detail FROM audit_log WHERE action = 'backup created'").get()).toEqual({ detail: path.basename(file) });
+  });
+
+  it('are a single file that leaves nothing beside it when opened', async () => {
+    const dir = tempDir();
+    const backups = path.join(dir, 'backups');
+    const file = await createBackup(track(openDatabase(path.join(dir, 'neuron.db'))), backups);
+    // Opened the way a restore checks it.
+    const check = new DatabaseSync(file, { readOnly: true });
+    check.prepare('PRAGMA integrity_check').get();
+    check.close();
+    expect(fs.readdirSync(backups)).toEqual([path.basename(file)]);
+  });
+
+  it('take their -wal and -shm files with them when they are pruned', async () => {
+    const dir = tempDir();
+    const db = track(openDatabase(path.join(dir, 'neuron.db')));
+    const backups = path.join(dir, 'backups');
+    const oldest = await createBackup(db, backups, new Date(Date.UTC(2026, 10, 1, 3)));
+    // Left beside it by an older NEURON, whose backups were WAL databases.
+    for (const suffix of ['-wal', '-shm']) fs.writeFileSync(oldest + suffix, '');
+    for (let day = 2; day <= KEEP_BACKUPS + 1; day++) await createBackup(db, backups, new Date(Date.UTC(2026, 10, day, 3)));
+    expect(fs.readdirSync(backups).filter((name) => name.startsWith(path.basename(oldest)))).toEqual([]);
   });
 
   it(`keep only the newest ${KEEP_BACKUPS}`, async () => {

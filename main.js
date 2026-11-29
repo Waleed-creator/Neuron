@@ -20,8 +20,9 @@ const LOG_DIR = path.join(app.getPath('userData'), 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'neuron.log');
 const LOG_MAX_BYTES = 1024 * 1024;
 
+// Pictures wait for a screen's entrance animations (about 2 s) to finish.
 const WALLPAPER_FIRST_DELAY_MS = 2500;
-const WALLPAPER_SCENE_DELAY_MS = 2000;
+const WALLPAPER_SCENE_DELAY_MS = 2500;
 const HANG_RELOAD_MS = 10000;
 const MAX_RENDERER_CRASHES = 3;
 const RENDERER_CRASH_WINDOW_MS = 60000;
@@ -30,6 +31,8 @@ let mainWindow = null;
 let allowQuit = false;
 let visibility = 'visible';
 let wallpaperTimer = null;
+let wallpaperDue = 0;
+let wallpaperPending = false; // a picture is due, but NEURON was not on screen to take it
 let hangTimer = null;
 let rendererCrashes = [];
 
@@ -230,7 +233,7 @@ function watchVisibility() {
     if (state === visibility) return;
     visibility = state;
     sendVisibility();
-    if (state === 'visible') scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+    if (state === 'visible' && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   };
   try {
     fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
@@ -250,22 +253,38 @@ function sendVisibility() {
 
 // ---- wallpaper: a picture of NEURON for boot, restarts and the lock screen ---------
 
+// A later request never brings an earlier one forward: a new screen still gets the
+// time its entrance animations need.
 function scheduleWallpaper(delayMs) {
   if (!isDesktopMode) return;
+  wallpaperDue = Math.max(wallpaperDue, Date.now() + delayMs);
   clearTimeout(wallpaperTimer);
-  wallpaperTimer = setTimeout(saveWallpaper, delayMs);
+  wallpaperTimer = setTimeout(() => {
+    wallpaperDue = 0;
+    saveWallpaper();
+  }, wallpaperDue - Date.now());
 }
 
 async function saveWallpaper() {
   if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
-  if (visibility !== 'visible') return; // taken again once NEURON is back on screen
+  if (visibility !== 'visible') {
+    wallpaperPending = true; // taken once NEURON is back on screen
+    return;
+  }
   try {
     const image = await mainWindow.webContents.capturePage();
+    // Hidden meanwhile (Activities opened): replacing the picture GNOME is showing would
+    // be seen, so take it once NEURON is back on screen.
+    if (visibility !== 'visible') {
+      wallpaperPending = true;
+      return;
+    }
     if (image.isEmpty()) return;
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const temporary = `${WALLPAPER_FILE}.tmp`;
     fs.writeFileSync(temporary, image.toJPEG(90));
     fs.renameSync(temporary, WALLPAPER_FILE); // atomic: GNOME never sees half a picture
+    wallpaperPending = false;
   } catch (error) {
     log('could not save wallpaper:', error.message);
   }

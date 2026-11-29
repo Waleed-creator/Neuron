@@ -4,17 +4,15 @@
  *  - launches NEURON as soon as GNOME Shell is ready (before autostart apps)
  *  - turns its window into a desktop window: always below every other window,
  *    on every workspace, never minimized, hidden from the dock, Alt+Tab and window picker
- *  - shows the live NEURON window as the Activities (hot corner) background
  *  - tells NEURON when it is completely covered, so it can pause its animations
- *  - uses NEURON's own picture as the wallpaper, so the moments NEURON is not on
- *    screen yet (boot, restart, lock screen) still look like NEURON
+ *  - uses NEURON's own picture as the wallpaper, so Activities, Show Apps and the moments
+ *    NEURON is not on screen yet (boot, restart, lock screen) still look like NEURON
  *  - relaunches NEURON if it exits or crashes
  *  - stops NEURON and restores the previous wallpaper when this extension is disabled
  *
  * Wayland does not let an app place itself below other windows, so NEURON is started
  * through Meta.WaylandClient: that lets the shell know which windows really belong to it.
  */
-import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -50,7 +48,6 @@ export default class NeuronDesktopExtension extends Extension {
         this._client = null;
         this._subprocess = null;
         this._windows = new Map(); // MetaWindow -> signal ids
-        this._overviewBackgrounds = new Set();
         this._restartTimes = [];
         this._relaunchId = 0;
         this._refreshId = 0;
@@ -282,7 +279,6 @@ export default class NeuronDesktopExtension extends Extension {
 
         this._place(win);
         this._refreshWindow(win);
-        this._updateOverviewClones();
         console.log('NEURON Desktop: window is now the desktop');
     }
 
@@ -298,15 +294,6 @@ export default class NeuronDesktopExtension extends Extension {
                 // window already destroyed
             }
         }
-    }
-
-    _desktopActor() {
-        for (const win of this._windows.keys()) {
-            const actor = win.get_compositor_private();
-            if (actor)
-                return actor;
-        }
-        return null;
     }
 
     _place(win) {
@@ -354,9 +341,11 @@ export default class NeuronDesktopExtension extends Extension {
     }
 
     _computeVisibility() {
-        if (Main.sessionMode.isLocked)
+        // Activities and Show Apps show NEURON's picture, not its window: NEURON must not
+        // run there, or a picture it takes would replace the one on screen mid-view.
+        if (Main.sessionMode.isLocked || Main.overview.visible)
             return 'hidden';
-        if (Main.overview.visible || this._windows.size === 0)
+        if (this._windows.size === 0)
             return 'visible';
 
         const monitor = Main.layoutManager.primaryMonitor;
@@ -401,15 +390,8 @@ export default class NeuronDesktopExtension extends Extension {
     _patchOverview() {
         const ext = this;
 
-        // Live NEURON as the background of each workspace in Activities.
-        this._patch(WorkspaceUI.WorkspaceBackground.prototype, '_init', original => function (...args) {
-            original.apply(this, args);
-            if (this._monitorIndex !== Main.layoutManager.primaryIndex)
-                return;
-            ext._overviewBackgrounds.add(this);
-            this.connect('destroy', () => ext._overviewBackgrounds.delete(this));
-            ext._attachClone(this);
-        });
+        // Activities and Show Apps show NEURON through the wallpaper (NEURON's own
+        // picture, see below), which GNOME sizes and rounds itself.
 
         // Never offer NEURON as a window to pick, even if the window-list hint is ignored.
         this._patch(WorkspaceUI.Workspace.prototype, '_isOverviewWindow', original => function (win) {
@@ -435,31 +417,6 @@ export default class NeuronDesktopExtension extends Extension {
         for (const [proto, name, original] of this._patches.reverse())
             proto[name] = original;
         this._patches = [];
-        for (const background of this._overviewBackgrounds) {
-            background._neuronClone?.destroy();
-            delete background._neuronClone;
-        }
-        this._overviewBackgrounds.clear();
-    }
-
-    _attachClone(background) {
-        const source = this._desktopActor();
-        if (!source || !background._bin)
-            return;
-        if (background._neuronClone) {
-            background._neuronClone.source = source;
-            return;
-        }
-        // The clone sits above the wallpaper inside the same box, so it is scaled and
-        // clipped exactly like the wallpaper would be.
-        const clone = new Clutter.Clone({source, x_expand: true, y_expand: true});
-        background._bin.add_child(clone);
-        background._neuronClone = clone;
-    }
-
-    _updateOverviewClones() {
-        for (const background of this._overviewBackgrounds)
-            this._attachClone(background);
     }
 
     // ---- wallpaper ----------------------------------------------------------

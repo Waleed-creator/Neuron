@@ -1,6 +1,6 @@
-import {useEffect,useState,ReactNode} from 'react'
+import {useState,ReactNode} from 'react'
 import {T} from '../tokens'
-import {motion,AnimatePresence,useMotionValue,useSpring,useMotionTemplate,HTMLMotionProps,Variants} from 'framer-motion'
+import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
 
 export const ease=[.2,.8,.2,1] as const
 export const stagger:Variants={hidden:{},show:{transition:{staggerChildren:.07,delayChildren:.2}}}
@@ -25,56 +25,34 @@ const P:Record<string,string>={
 export const Icon=({n,s=20}:{n:string;s?:number})=>(
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]}/></svg>)
 
-/* ───────── NEURON logo: hex frame, electric N, solar node ───────── */
+/* ───────── NEURON logo: the robot from the app icon, redrawn as clean vector ───────── */
 export function NeuronLogo({size=120}:{size?:number}){
+  const ink=T.graphite
   return(
-  <svg className="logo" width={size} height={size} viewBox="0 0 120 120" fill="none">
-    <g className="spin" style={{['--d' as any]:'60s'}}><circle cx="60" cy="60" r="57" stroke={T.graphite} strokeOpacity=".25" strokeDasharray="1.5 6"/><circle cx="60" cy="3" r="3" fill={T.amber}/></g>
-    <motion.path d="M60 7L105 33V87L60 113L15 87V33Z" stroke={T.graphite} strokeOpacity=".55" strokeWidth="1.5" strokeLinejoin="round" initial={{pathLength:0}} animate={{pathLength:1}} transition={{duration:1.3,ease}}/>
-    <motion.path d="M39 83V37L81 83V37" stroke={T.graphite} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" initial={{pathLength:0}} animate={{pathLength:1}} transition={{duration:1.2,delay:.35,ease}}/>
-    <motion.circle cx="81" cy="37" r="6.5" fill={T.amber} initial={{scale:0}} animate={{scale:[0,1.5,1]}} transition={{delay:1.3,duration:.6}} style={{transformOrigin:'81px 37px'}}/>
-    <motion.circle cx="81" cy="37" r="6.5" stroke={T.amber} strokeWidth="1.5" initial={{scale:1,opacity:.8}} animate={{scale:[1,2.6],opacity:[.8,0]}} transition={{delay:1.6,duration:2,repeat:Infinity}} style={{transformOrigin:'81px 37px'}}/>
-    <motion.circle cx="39" cy="83" r="4.5" fill={T.cyan} initial={{scale:0}} animate={{scale:[0,1.4,1]}} transition={{delay:1.45,duration:.5}} style={{transformOrigin:'39px 83px'}}/>
+  <svg className="logo" width={size} height={size*.8} viewBox="0 0 130 104" fill="none" role="img" aria-label="NEURON">
+    <g stroke={ink} strokeWidth="4" strokeLinecap="round"><path d="M47 22V12M83 22V12"/></g>
+    <circle cx="47" cy="8.5" r="5" fill="#fff" stroke={ink} strokeWidth="3"/>
+    <circle cx="83" cy="8.5" r="5" fill="#fff" stroke={ink} strokeWidth="3"/>
+    <rect x="5" y="46" width="22" height="26" rx="11" fill="#fff" stroke={ink} strokeWidth="5"/>
+    <rect x="103" y="46" width="22" height="26" rx="11" fill="#fff" stroke={ink} strokeWidth="5"/>
+    <rect x="17" y="21" width="96" height="78" rx="39" fill="#fff" stroke={ink} strokeWidth="6"/>
+    <rect x="33" y="40" width="64" height="38" rx="19" fill={ink}/>
+    <circle cx="53" cy="54" r="5" fill="#fff"/><circle cx="77" cy="54" r="5" fill="#fff"/>
+    <g stroke="#fff" strokeWidth="2.6" strokeLinecap="round"><path d="M55 73v-4M59.4 73v-7M63.8 73v-10M68.2 73v-6M72.6 73v-8M77 73v-4"/></g>
   </svg>)}
 export const Logo=NeuronLogo
 
-/* ───────── ElectricSignal / SystemStatus / CardHead ───────── */
-export function ElectricSignal({w=180,h=36,color=T.cyan}:{w?:number;h?:number;color?:string}){
-  const d=`M0 18 H24 L30 18 L36 4 L44 32 L50 18 H${w*.46} L${w*.46+8} 18 L${w*.46+14} 8 L${w*.46+22} 28 L${w*.46+28} 18 H${w}`
-  return(<svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} fill="none"><path d={d} stroke={T.graphite} strokeOpacity=".16" strokeWidth="1.5"/>
-    <motion.path d={d} stroke={color} strokeWidth="2" strokeLinecap="round" initial={{pathLength:.25,pathOffset:0}} animate={{pathOffset:[0,.75]}} transition={{duration:2.2,repeat:Infinity,ease:'linear'}}/></svg>)}
-export const SystemStatus=({items}:{items:[string,string,('ok'|'a'|'n')?][]})=>(
-  <div className="sysrow">{items.map(([k,v,t='ok'])=><div key={k}><span className={'sd '+(t==='ok'?'':t)}/>{k}<b>{v}</b></div>)}</div>)
 export const CardHead=({l,r}:{l:string;r?:string})=><div className="cardhd"><span className="sd a"/><span>{l}</span>{r&&<em>{r}</em>}</div>
 
-/* ───────── Decrypt text reveal ───────── */
-const G='01ABCDEF#$%&<>/\\[]{}=+*'
-export function Decrypt({text,delay=0,className}:{text:string;delay?:number;className?:string}){
-  const [s,setS]=useState(text.replace(/\S/g,'·'))
-  useEffect(()=>{let f=0,iv:any;const t=setTimeout(()=>{iv=setInterval(()=>{f++;setS(text.split('').map((c,i)=>c===' '?' ':i<f/1.6?c:G[Math.floor(Math.random()*G.length)]).join(''));if(f>text.length*1.6+2){clearInterval(iv);setS(text)}},28)},delay);return()=>{clearTimeout(t);clearInterval(iv)}},[text,delay])
-  return <span className={className} aria-label={text} style={{position:'relative',display:'inline-block',verticalAlign:'top'}}><span style={{visibility:'hidden'}} aria-hidden>{text}</span><span aria-hidden style={{position:'absolute',left:0,top:0,right:0}}>{s}</span></span>}
-
-/* ───────── Glass card: 3D tilt + cursor spotlight + lit edge ───────── */
-export function Glass({children,className='',tilt=5,...p}:Omit<HTMLMotionProps<'div'>,'children'>&{children:ReactNode;tilt?:number}){
-  const mx=useMotionValue(-400),my=useMotionValue(-400),rx=useSpring(0,{stiffness:140,damping:18}),ry=useSpring(0,{stiffness:140,damping:18})
-  const glow=useMotionTemplate`radial-gradient(380px circle at ${mx}px ${my}px, rgba(255,159,28,.10), transparent 65%)`
-  const edge=useMotionTemplate`radial-gradient(260px circle at ${mx}px ${my}px, #151B28, rgba(255,159,28,.85) 45%, rgba(244,119,56,.4) 70%, transparent 85%)`
-  return(
-  <motion.div {...p} className={'glass '+className} style={{rotateX:rx,rotateY:ry,transformPerspective:1200,...(p.style||{})}}
-    onMouseMove={e=>{const b=e.currentTarget.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;mx.set(X);my.set(Y);ry.set((X/b.width-.5)*tilt);rx.set(-(Y/b.height-.5)*tilt)}}
-    onMouseLeave={()=>{rx.set(0);ry.set(0);mx.set(-400);my.set(-400)}}>
-    <motion.i className="glass-glow" style={{background:glow}}/><motion.i className="glass-edge" style={{background:edge}}/>
-    {children}
-  </motion.div>)}
+/* ───────── Glass card ───────── */
+export function Glass({children,className='',...p}:Omit<HTMLMotionProps<'div'>,'children'>&{children:ReactNode}){
+  return <motion.div {...p} className={'glass '+className}>{children}</motion.div>}
 
 /* ───────── Magnetic button ───────── */
 type BP=Omit<HTMLMotionProps<'button'>,'children'>&{children:ReactNode;v?:'p'|'g';loading?:boolean;full?:boolean}
 export function Btn({children,v='p',loading,full,className='',...p}:BP){
-  const x=useSpring(0,{stiffness:220,damping:16}),y=useSpring(0,{stiffness:220,damping:16})
   return(
-  <motion.button {...p} className={`btn ${v} ${full?'full':''} ${className}`} style={{x,y}} whileHover={{scale:1.03}} whileTap={{scale:.96}} disabled={loading||p.disabled}
-    onMouseMove={e=>{const b=e.currentTarget.getBoundingClientRect();x.set((e.clientX-b.left-b.width/2)*.16);y.set((e.clientY-b.top-b.height/2)*.28)}}
-    onMouseLeave={()=>{x.set(0);y.set(0)}}>
+  <motion.button {...p} className={`btn ${v} ${full?'full':''} ${className}`} whileHover={{scale:1.03}} whileTap={{scale:.96}} disabled={loading||p.disabled}>
     <span className="sheen"/>
     <AnimatePresence mode="wait" initial={false}>
       {loading?<motion.i key="s" className="spinner" initial={{opacity:0,scale:.4}} animate={{opacity:1,scale:1}} exit={{opacity:0}}/>:<motion.span key="t" className="bt" initial={{opacity:0,y:6}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-6}}>{children}</motion.span>}
@@ -114,33 +92,10 @@ export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;
 
 export const Chip=({tone='n',children}:{tone?:'n'|'a'|'ok'|'er';children:ReactNode})=><span className={'chip '+tone}><i/>{children}</span>
 
-/* ───────── Trust chain illustration (Desktop → API → Phone) ───────── */
-export function TrustChain(){
-  const N=[{y:40,t:'MASTER',s:'Electron desktop'},{y:190,t:'NEURON API',s:'ASP.NET Core · Firebase'},{y:340,t:'SLAVE',s:'Flutter · biometric key'}]
-  return(
-  <svg className="chain" viewBox="0 0 320 400" fill="none">
-    <defs><linearGradient id="lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={T.graphite}/><stop offset="1" stopColor={T.amber}/></linearGradient></defs>
-    <line x1="160" y1="94" x2="160" y2="188" stroke="url(#lg)" strokeOpacity=".6" strokeDasharray="3 6" className="dash"/>
-    <line x1="160" y1="244" x2="160" y2="338" stroke="url(#lg)" strokeOpacity=".6" strokeDasharray="3 6" className="dash"/>
-    {[92,242].map((y,i)=><motion.circle key={i} cx="160" r="4" fill={i?T.amber:T.cyan} animate={{cy:[y,y+96],opacity:[0,1,1,0]}} transition={{duration:1.8,repeat:Infinity,delay:i*.9,ease:'easeInOut'}}/>)}
-    {N.map((n,i)=>(
-      <motion.g key={i} initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} transition={{delay:.5+i*.2,duration:.7,ease}}>
-        <rect x="40" y={n.y} width="240" height="54" rx="12" fill="#fff" stroke={T.graphite} strokeOpacity=".16"/>
-        <circle cx="68" cy={n.y+27} r="6" fill={i===1?T.violet:T.graphite}><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin={`${i*.5}s`} repeatCount="indefinite"/></circle>
-        <text x="90" y={n.y+24} fill={T.graphite} fontSize="11" fontFamily="IBM Plex Mono,monospace" letterSpacing="2">{n.t}</text>
-        <text x="90" y={n.y+41} fill={T.tech} fontSize="11" fontFamily="Manrope,sans-serif">{n.s}</text>
-      </motion.g>))}
-  </svg>)}
-
-export function AuthLayout({eyebrow,title,text,children}:{eyebrow:string;title:string;text:string;children:ReactNode}){
+export function AuthLayout({children}:{children:ReactNode}){
   return(<Screen>
     <div className="auth">
-      <div className="hero">
-        <motion.div className="eyebrow" initial={{opacity:0,x:-14}} animate={{opacity:1,x:0}} transition={{delay:.2}}>{eyebrow}</motion.div>
-        <h2><Decrypt text={title} delay={250}/></h2>
-        <motion.p className="sub" initial={{opacity:0}} animate={{opacity:1}} transition={{delay:.8}}>{text}</motion.p>
-        <TrustChain/>
-      </div>
+      <NeuronLogo size={76}/>
       {children}
     </div>
   </Screen>)}

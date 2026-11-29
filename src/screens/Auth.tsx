@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {AnimatePresence,motion} from 'framer-motion'
-import {AuthLayout,CardHead,Glass,Stack,Rise,Field,Btn,Check,Strength,pwValid,score} from '../components/ui'
+import {AuthLayout,Glass,Stack,Rise,Field,Btn,Check,Strength,pwValid,score} from '../components/ui'
 import {Go,User} from '../types'
 import {api} from '../lib/mockApi'
 const emailOk=(v:string)=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
@@ -30,8 +30,8 @@ export function Register({go,setUser}:{go:Go;setUser:(u:User)=>void}){
     }
   }
   return(
-  <AuthLayout eyebrow="Step 01 · Identity" title="Initialize your identity" text="One account. One master desktop. One approving phone. Nothing unlocks until all three agree.">
-    <Glass className="formcard pad"><CardHead l="IDENTITY REGISTRATION" r="SEC 02"/><form onSubmit={submit} noValidate>
+  <AuthLayout>
+    <Glass className="formcard pad"><form onSubmit={submit} noValidate>
       <Stack>
         <Rise><h1>Create account</h1><p className="sub" style={{marginTop:6,fontSize:14}}>It takes less than a minute.</p></Rise>
         <div className="stack">
@@ -62,8 +62,8 @@ export function SignIn({go,setUser}:{go:Go;setUser:(u:User)=>void}){
     }catch(err){setFail(err instanceof Error?err.message:'Sign in failed. Please try again.');setLd(false)}
   }
   return(
-  <AuthLayout eyebrow="Step 01 · Identity" title="Welcome back, commander" text="Authenticate on this desktop, then confirm with your phone. Every session is bound to both.">
-    <Glass className="formcard pad"><CardHead l="AUTHENTICATION ENGINE" r="SEC 03"/><form onSubmit={submit} noValidate>
+  <AuthLayout>
+    <Glass className="formcard pad"><form onSubmit={submit} noValidate>
       <Stack>
         <Rise><h1>Sign in</h1><p className="sub" style={{marginTop:6,fontSize:14}}>Use the account you registered with.</p></Rise>
         <div className="stack">

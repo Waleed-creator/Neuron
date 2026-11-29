@@ -22,8 +22,15 @@ declare global {
 const MIN_FRAME_MS = 1000 / 30 - 1 // small allowance for display timing jitter
 
 const realRequest = window.requestAnimationFrame.bind(window)
+const realNow = performance.now.bind(performance)
 
 let paused = false
+// While NEURON is hidden its clock stops too. Script animations (Motion's loops, the
+// background's light) measure time with performance.now() and frame times; without this
+// they would jump ahead by the hidden time when NEURON is back on screen.
+let hiddenTotal = 0
+let hiddenSince = 0
+performance.now = () => (paused ? hiddenSince : realNow()) - hiddenTotal
 let nextId = 1
 const pending = new Map<number, FrameRequestCallback>()
 let tickScheduled = false
@@ -47,7 +54,7 @@ function tick(time: number) {
   const callbacks = [...pending.values()]
   pending.clear()
   for (const callback of callbacks) {
-    try { callback(time) } catch (error) { console.error(error) }
+    try { callback(time - hiddenTotal) } catch (error) { console.error(error) }
   }
   scheduleTick()
 }
@@ -65,6 +72,8 @@ window.cancelAnimationFrame = (id: number): void => {
 
 function setPaused(next: boolean) {
   if (next === paused) return
+  if (next) hiddenSince = realNow()
+  else hiddenTotal += realNow() - hiddenSince
   paused = next
   document.documentElement.classList.toggle('neuron-paused', next)
 

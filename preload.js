@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('neuron', {
     activity: () => ipcRenderer.invoke('core:activity'),
     sessions: () => ipcRenderer.invoke('core:sessions'),
     endOtherSessions: () => ipcRenderer.invoke('core:endOtherSessions'),
+    devices: () => ipcRenderer.invoke('core:devices'),
+    pairDevice: () => ipcRenderer.invoke('core:pairDevice'),
+    removeDevice: (id) => ipcRenderer.invoke('core:removeDevice', String(id)),
     logout: () => ipcRenderer.invoke('core:logout'),
   },
 });

@@ -127,6 +127,12 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     ipcMain.handle('core:activity', () => signedInCall('/v1/activity', undefined, 'GET'));
     ipcMain.handle('core:sessions', () => signedInCall('/v1/auth/sessions', undefined, 'GET'));
     ipcMain.handle('core:endOtherSessions', () => signedInCall('/v1/auth/sessions/end-others'));
+    // Phones: the user's paired phones, a pairing QR, removing a phone.
+    ipcMain.handle('core:devices', () => signedInCall('/v1/devices', undefined, 'GET'));
+    ipcMain.handle('core:pairDevice', () => signedInCall('/v1/devices/pairing'));
+    ipcMain.handle('core:removeDevice', (_event, id) =>
+      signedInCall(`/v1/devices/${encodeURIComponent(String(id ?? ''))}`, undefined, 'DELETE'),
+    );
     ipcMain.handle('core:logout', async () => {
       const token = readToken();
       if (token) await coreRequest('POST', '/v1/auth/logout', { token });

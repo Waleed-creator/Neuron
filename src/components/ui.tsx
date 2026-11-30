@@ -22,7 +22,7 @@ const P:Record<string,string>={
   eyeoff:'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8M6.6 6.7C3.7 8.6 2 12 2 12s4 6 10 6c1.5 0 2.8-.4 4-.9',
   search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2',
-  close:'M6 6l12 12M18 6L6 18',server:'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',pulse:'M3 12h4l3-7 4 14 3-7h4',key:'M14.5 9.5a4 4 0 1 0-1.7 3.3L19 19M16.5 16.5l2-2M18 18l1.5-1.5'}
+  close:'M6 6l12 12M18 6L6 18',server:'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',pulse:'M3 12h4l3-7 4 14 3-7h4',phone:'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18.5h2',key:'M14.5 9.5a4 4 0 1 0-1.7 3.3L19 19M16.5 16.5l2-2M18 18l1.5-1.5'}
 export const Icon=({n,s=20}:{n:string;s?:number})=>(
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]}/></svg>)
 

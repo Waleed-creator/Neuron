@@ -15,6 +15,12 @@ export interface SystemStatus{version:string;schemaVersion:number;uptimeSeconds:
 export interface ActivityEntry{id:number;at:string;actor:string;action:string;detail:string|null}
 // lastUsedAt is known to within a day.
 export interface Session{id:number;startedAt:string;lastUsedAt:string;current:boolean}
+// A paired phone; pending: it waits for approval on one of the user's active phones.
+export interface Device{id:string;name:string;platform:string;status:'active'|'pending';pairedAt:string;lastSeenAt:string|null}
+// Where the core listens for phones: its addresses on the home network and the VPN.
+export interface HubPlace{name:string;port:number;addresses:string[]}
+// A pairing QR: qr is the text the code carries; it works once, until expiresAt.
+export interface Pairing{qr:string;expiresAt:string;hub:HubPlace}
 
 export interface CoreBridge{
   state():Promise<CoreState>
@@ -27,6 +33,10 @@ export interface CoreBridge{
   activity():Promise<Answer<{entries:ActivityEntry[]}>>
   sessions():Promise<Answer<{sessions:Session[]}>>
   endOtherSessions():Promise<Answer<{ended:number}>>
+  // network: null while the core does not listen for phones.
+  devices():Promise<Answer<{devices:Device[];network:HubPlace|null}>>
+  pairDevice():Promise<Answer<Pairing>>
+  removeDevice(id:string):Promise<Answer<{}>>
   logout():Promise<{ok:true}>
 }
 
@@ -43,6 +53,9 @@ const offline:CoreBridge={
   activity:async()=>missing,
   sessions:async()=>missing,
   endOtherSessions:async()=>missing,
+  devices:async()=>missing,
+  pairDevice:async()=>missing,
+  removeDevice:async()=>missing,
   logout:async()=>({ok:true}),
 }
 

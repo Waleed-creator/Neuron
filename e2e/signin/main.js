@@ -3,9 +3,12 @@
 // own. Nothing touches the user's NEURON. Run with `npm run e2e` (needs the Electron binary).
 const { app, BrowserWindow } = require('electron');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
+const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
+const tls = require('node:tls');
 const repo = path.resolve(__dirname, '../..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'neuron-e2e-'));
 fs.mkdirSync(path.join(work, 'shots'));
@@ -21,7 +24,26 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failed++; };
 
 let core;
-const startCore = () => { core = spawn(process.execPath, [path.join(repo, 'core/dist/neuron-core.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NEURON_CORE_DATA: path.join(work, 'data') }, stdio: 'ignore' }); };
+// Phones: a free port on 127.0.0.1 only, and no change to this computer's systemd settings (linger).
+const coreEnv = { ELECTRON_RUN_AS_NODE: '1', NEURON_CORE_DATA: path.join(work, 'data'), NEURON_HUB_PORT: '0', NEURON_HUB_HOST: '127.0.0.1', NEURON_CORE_LINGER: '0' };
+const startCore = () => { core = spawn(process.execPath, [path.join(repo, 'core/dist/neuron-core.js')], { env: { ...process.env, ...coreEnv }, stdio: 'ignore' }); };
+
+// The fingerprint of the key the core's TLS server on port shows (what a phone pins).
+const fingerprintAt = (port) => new Promise((resolve, reject) => {
+  const socket = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false }, () => {
+    const key = new crypto.X509Certificate(socket.getPeerCertificate().raw).publicKey;
+    socket.end();
+    resolve(crypto.createHash('sha256').update(key.export({ type: 'spki', format: 'der' })).digest('base64url'));
+  });
+  socket.on('error', reject);
+});
+// A phone pairing with a key of its own over HTTPS; resolves the HTTP status.
+const phonePairs = (port, code, name) => new Promise((resolve) => {
+  const publicKey = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const req = https.request({ host: '127.0.0.1', port, method: 'POST', path: '/v1/devices/pair', rejectUnauthorized: false, headers: { 'content-type': 'application/json' } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+  req.on('error', () => resolve(0));
+  req.end(JSON.stringify({ code, name, platform: 'android', publicKey }));
+});
 
 app.whenReady().then(async () => {
   startCore();
@@ -98,7 +120,7 @@ app.whenReady().then(async () => {
   const clickCore = async () => { const r = JSON.parse(await js("JSON.stringify(document.querySelector('.holo').getBoundingClientRect())")); const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); wc.sendInputEvent({ type: 'mouseMove', x, y }); wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); };
   // Opened from the keyboard: the first node has the keyboard, lit without a box around it.
   press('Space', ' '); await wait(450);
-  check(await js("document.querySelectorAll('.ring .node').length") === 6, 'Space on the core opens the ring with its 6 nodes');
+  check(await js("document.querySelectorAll('.ring .node').length") === 7, 'Space on the core opens the ring with its 7 nodes');
   check(await js("(n => n?.classList.contains('node') && n.matches(':focus-visible') && getComputedStyle(n).outlineStyle === 'none' && getComputedStyle(n.querySelector('.ni')).borderTopColor === 'rgb(94, 230, 245)')(document.activeElement)"), 'opened from the keyboard, the first node has the keyboard, lit without a box');
   check(await js("+getComputedStyle(document.querySelector('.holo .r4')).opacity > .5"), 'the core stays lit while the ring is open');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
@@ -139,11 +161,26 @@ app.whenReady().then(async () => {
   await until('Household set up');
   const feed = await bodyText(), newer = feed.indexOf('Signed out other sessions'), older = feed.indexOf('Household set up');
   check(newer >= 0 && older > newer, 'Activity shows the audit log, newest first'); await shot('11-activity.png');
+  // Devices: a pairing code; the phone that uses it shows at once and can be removed.
+  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await ringNode('Devices');
+  check(await until('No phone is paired yet'), 'Devices says no phone is paired yet');
+  await click('Show a pairing code');
+  check(await until('It works once') && (await js("!!document.querySelector('.pair svg.qr path')")), 'Devices shows a pairing QR that works once'); await shot('14-devices.png');
+  // The picture cannot be read back here: the phone gets its code from the same bridge the button uses.
+  const qr = new URL(await js('window.neuron.core.pairDevice().then(r => r.qr)')).searchParams, hubPort = Number(qr.get('port'));
+  check((await fingerprintAt(hubPort)) === qr.get('fp'), 'the QR carries the fingerprint of the key the core serves');
+  check((await phonePairs(hubPort, qr.get('code'), 'Pixel 7')) === 201, 'a phone pairs over HTTPS with the code');
+  check(await until('Pixel 7 is paired.') && await until('not connected yet'), 'Devices shows the phone at once'); await shot('15-paired.png');
+  await click('Remove'); check(await until('It stops working at once'), 'Remove asks first');
+  await click('Yes, remove');
+  check(await until('Pixel 7 was removed') && await until('No phone is paired yet'), 'Devices removes the phone');
+  check(await fingerprintAt(hubPort).then(() => false, () => true), 'with no phone left, the core stops listening on the network');
   // Ctrl+K: find any node by typing; Enter opens it, Esc closes only the palette.
   const esc = () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))");
   const palette = () => js("!!document.querySelector('.pal')");
   await js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300);
-  check(await js("!!document.activeElement?.closest('.pal') && document.querySelectorAll('.pal [role=option]').length === 6"), 'Ctrl+K opens the palette with every node, ready to type');
+  check(await js("!!document.activeElement?.closest('.pal') && document.querySelectorAll('.pal [role=option]').length === 7"), 'Ctrl+K opens the palette with every node, ready to type');
   await wc.insertText('back'); await wait(200);
   check(await js("[...document.querySelectorAll('.pal [role=option]')].map(e => e.textContent).join()") === 'System', 'typing "back" finds System by its keywords'); await shot('13-palette.png');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"); await wait(500);

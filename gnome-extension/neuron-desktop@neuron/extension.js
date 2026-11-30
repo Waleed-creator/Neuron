@@ -5,8 +5,8 @@
  *  - turns its window into a desktop window: always below every other window,
  *    on every workspace, never minimized, hidden from the dock, Alt+Tab and window picker
  *  - tells NEURON when it is completely covered, so it can pause its animations
- *  - uses NEURON's own picture as the wallpaper, so Activities, Show Apps and the moments
- *    NEURON is not on screen yet (boot, restart, lock screen) still look like NEURON
+ *  - uses NEURON's own picture as the wallpaper, so Activities and Show Apps look like NEURON
+ *  - shows NEURON's start-up picture on the lock screen and while NEURON restarts
  *  - relaunches NEURON if it exits or crashes
  *  - stops NEURON and restores the previous wallpaper when this extension is disabled
  *
@@ -16,7 +16,10 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as UnlockDialogUI from 'resource:///org/gnome/shell/ui/unlockDialog.js';
 import * as WorkspaceUI from 'resource:///org/gnome/shell/ui/workspace.js';
 import * as WorkspaceThumbnailUI from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -31,6 +34,8 @@ const RUNTIME_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'neuron']
 const VISIBILITY_FILE = GLib.build_filenamev([RUNTIME_DIR, 'visibility']);
 const WALLPAPER_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'neuron']);
 const WALLPAPER_FILE = GLib.build_filenamev([WALLPAPER_DIR, 'desktop-background.jpg']);
+// NEURON's start-up screen ("Securing your session"), captured by NEURON.
+const BOOT_PICTURE_FILE = GLib.build_filenamev([WALLPAPER_DIR, 'boot-background.jpg']);
 const ORIGINAL_WALLPAPER_FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'neuron', 'original-background.json']);
 const BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
 const BACKGROUND_KEYS = ['picture-uri', 'picture-uri-dark', 'picture-options'];
@@ -59,7 +64,7 @@ export default class NeuronDesktopExtension extends Extension {
         GLib.mkdir_with_parents(RUNTIME_DIR, 0o700);
         GLib.mkdir_with_parents(WALLPAPER_DIR, 0o755);
 
-        this._patchOverview();
+        this._patchShell();
         this._watchWallpaper();
 
         this._connect(global.window_manager, 'map', (_wm, actor) => {
@@ -111,7 +116,7 @@ export default class NeuronDesktopExtension extends Extension {
         for (const win of [...this._windows.keys()])
             this._forget(win);
 
-        this._unpatchOverview();
+        this._unpatchShell();
         this._unwatchWallpaper();
         this._restoreOriginalWallpaper();
         this._stopNeuron();
@@ -191,8 +196,12 @@ export default class NeuronDesktopExtension extends Extension {
             this._client = null;
             for (const win of [...this._windows.keys()])
                 this._forget(win);
-            if (this._enabled)
+            if (this._enabled) {
+                // Its window is gone: until it is back, the desktop shows the start-up
+                // picture, not the last screen of NEURON.
+                this._showBootPicture();
                 this._scheduleRelaunch(GLib.get_monotonic_time() - startedAt);
+            }
         });
     }
 
@@ -385,10 +394,39 @@ export default class NeuronDesktopExtension extends Extension {
         }
     }
 
-    // ---- Activities overview ------------------------------------------------
+    // ---- GNOME Shell patches: lock screen, Activities ---------------------------
 
-    _patchOverview() {
+    _patchShell() {
         const ext = this;
+
+        // The lock screen shows NEURON's start-up picture, blurred like GNOME's own, instead
+        // of the desktop wallpaper, which during a session is the live picture of NEURON.
+        this._patch(UnlockDialogUI.UnlockDialog.prototype, '_createBackground', original => function (monitorIndex) {
+            if (!GLib.file_test(BOOT_PICTURE_FILE, GLib.FileTest.EXISTS))
+                return original.call(this, monitorIndex);
+            try {
+                const monitor = Main.layoutManager.monitors[monitorIndex];
+                const widget = new St.Widget({
+                    style_class: 'screen-shield-background',
+                    x: monitor.x,
+                    y: monitor.y,
+                    width: monitor.width,
+                    height: monitor.height,
+                    effect: new Shell.BlurEffect({name: 'blur'}),
+                });
+                const uri = Gio.File.new_for_path(BOOT_PICTURE_FILE).get_uri();
+                widget.add_child(new St.Widget({
+                    width: monitor.width,
+                    height: monitor.height,
+                    style: `background-image: url("${uri}"); background-size: cover; background-position: center;`,
+                }));
+                this._backgroundGroup.add_child(widget);
+            } catch (e) {
+                console.error(`NEURON Desktop: lock screen picture failed, using the wallpaper: ${e.message}`);
+                return original.call(this, monitorIndex);
+            }
+            return undefined;
+        });
 
         // Activities and Show Apps show NEURON through the wallpaper (NEURON's own
         // picture, see below), which GNOME sizes and rounds itself.
@@ -413,7 +451,7 @@ export default class NeuronDesktopExtension extends Extension {
         this._patches.push([proto, name, original]);
     }
 
-    _unpatchOverview() {
+    _unpatchShell() {
         for (const [proto, name, original] of this._patches.reverse())
             proto[name] = original;
         this._patches = [];
@@ -442,6 +480,20 @@ export default class NeuronDesktopExtension extends Extension {
     _backgroundKeys() {
         const schema = this._backgroundSettings.settings_schema;
         return BACKGROUND_KEYS.filter(key => schema.has_key(key));
+    }
+
+    // Puts the start-up picture in the wallpaper file (GNOME picks the change up).
+    _showBootPicture() {
+        try {
+            const boot = Gio.File.new_for_path(BOOT_PICTURE_FILE);
+            if (!boot.query_exists(null))
+                return;
+            const temporary = Gio.File.new_for_path(`${WALLPAPER_FILE}.tmp`);
+            boot.copy(temporary, Gio.FileCopyFlags.OVERWRITE, null, null);
+            temporary.move(Gio.File.new_for_path(WALLPAPER_FILE), Gio.FileCopyFlags.OVERWRITE, null, null);
+        } catch (e) {
+            console.error(`NEURON Desktop: could not show the start-up picture: ${e.message}`);
+        }
     }
 
     _useNeuronWallpaper() {

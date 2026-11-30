@@ -16,7 +16,8 @@ const RUNTIME_DIR = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), 'neuro
 const VISIBILITY_FILE = 'visibility';
 const DATA_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'neuron');
 const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
-// NEURON's start-up screen, captured; on quit it becomes the wallpaper (see showBootPictureNextTime).
+// NEURON's start-up screen, captured. It becomes the wallpaper before each login
+// (session/boot-picture.sh) and while NEURON restarts or the screen is locked (the extension).
 const BOOT_PICTURE_FILE = path.join(DATA_DIR, 'boot-background.jpg');
 
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
@@ -119,7 +120,6 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     if (!allowQuit) log('stopping (quit requested by the system)');
     allowQuit = true;
-    showBootPictureNextTime();
   });
 
   app.on('window-all-closed', () => {
@@ -340,19 +340,6 @@ async function saveBootPicture() {
     writeFileAtomic(BOOT_PICTURE_FILE, image.toJPEG(90));
   } catch (error) {
     log('could not save the boot picture:', error.message);
-  }
-}
-
-// On quit (logout, shutdown) the boot picture becomes the wallpaper: the next login, and
-// the time before NEURON's window appears, show the start-up screen instead of the last
-// screen of this session. During the session the wallpaper is NEURON's live picture.
-function showBootPictureNextTime() {
-  if (!isDesktopMode || !fs.existsSync(BOOT_PICTURE_FILE)) return;
-  clearTimeout(wallpaperTimer);
-  try {
-    writeFileAtomic(WALLPAPER_FILE, fs.readFileSync(BOOT_PICTURE_FILE));
-  } catch (error) {
-    log('could not restore the boot picture:', error.message);
   }
 }
 

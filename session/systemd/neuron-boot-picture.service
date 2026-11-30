@@ -1,0 +1,12 @@
+[Unit]
+Description=NEURON: start the session on NEURON's start-up picture
+Documentation=https://github.com/Waleed-creator/Neuron
+# Done before GNOME Shell starts and reads the wallpaper.
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/NEURON/resources/boot-picture.sh
+
+[Install]
+WantedBy=graphical-session-pre.target

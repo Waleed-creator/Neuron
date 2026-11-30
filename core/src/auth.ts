@@ -101,6 +101,37 @@ export function endSession(db: DatabaseSync, token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
 }
 
+export interface Session {
+  id: number;
+  startedAt: string;
+  // Known to within a day: a session's end moves forward at most once a day (renewSession).
+  lastUsedAt: string;
+  // The session this request came with.
+  current: boolean;
+}
+
+// The user's live sessions, newest first.
+export function listSessions(db: DatabaseSync, userId: number, currentToken: string, now = Date.now()): Session[] {
+  const current = tokenHash(currentToken);
+  const rows = db
+    .prepare('SELECT rowid AS id, token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC, rowid DESC')
+    .all(userId, now) as { id: number; token_hash: string; created_at: number; expires_at: number }[];
+  return rows.map((row) => ({
+    id: row.id,
+    startedAt: new Date(row.created_at).toISOString(),
+    lastUsedAt: new Date(row.expires_at - SESSION_DAYS * DAY_MS).toISOString(),
+    current: row.token_hash === current,
+  }));
+}
+
+// Signs the user out everywhere except this session. Returns how many sessions ended.
+export function endOtherSessions(db: DatabaseSync, user: User, currentToken: string): number {
+  const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(user.id, tokenHash(currentToken));
+  const ended = Number(changes);
+  if (ended) audit(db, user.username, 'signed out other sessions', String(ended));
+  return ended;
+}
+
 // First run: creates the household's owner. Returns the owner's recovery key, which is
 // shown once and never stored in readable form.
 export async function setUpHousehold(

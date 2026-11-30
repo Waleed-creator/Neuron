@@ -8,6 +8,14 @@ export type CoreState={core:'down'}|{core:'up';setUp:boolean;user:User|null}
 export type Failure={ok:false;error:string;message:string}
 export type Answer<T>=({ok:true}&T)|Failure
 
+// The core's own state and where its backups go (GET /v1/system). chosenFolderMissing: the
+// folder chosen for backups, when its disk is not mounted (backups then stay on this computer).
+export interface SystemStatus{version:string;schemaVersion:number;uptimeSeconds:number
+  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null}}
+export interface ActivityEntry{id:number;at:string;actor:string;action:string;detail:string|null}
+// lastUsedAt is known to within a day.
+export interface Session{id:number;startedAt:string;lastUsedAt:string;current:boolean}
+
 export interface CoreBridge{
   state():Promise<CoreState>
   setup(input:{name:string;username:string;password:string}):Promise<Answer<{user:User;recoveryKey:string}>>
@@ -15,6 +23,10 @@ export interface CoreBridge{
   recover(input:{username:string;recoveryKey:string;newPassword:string}):Promise<Answer<{user:User;recoveryKey:string}>>
   newRecoveryKey(input:{password:string}):Promise<Answer<{recoveryKey:string}>>
   confirmRecoveryKey():Promise<Answer<{}>>
+  system():Promise<Answer<SystemStatus>>
+  activity():Promise<Answer<{entries:ActivityEntry[]}>>
+  sessions():Promise<Answer<{sessions:Session[]}>>
+  endOtherSessions():Promise<Answer<{ended:number}>>
   logout():Promise<{ok:true}>
 }
 
@@ -27,6 +39,10 @@ const offline:CoreBridge={
   recover:async()=>missing,
   newRecoveryKey:async()=>missing,
   confirmRecoveryKey:async()=>missing,
+  system:async()=>missing,
+  activity:async()=>missing,
+  sessions:async()=>missing,
+  endOtherSessions:async()=>missing,
   logout:async()=>({ok:true}),
 }
 

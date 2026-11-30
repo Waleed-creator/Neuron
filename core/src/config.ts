@@ -18,3 +18,6 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export const databasePath = (env: NodeJS.ProcessEnv = process.env) => path.join(dataDir(env), 'neuron.db');
+
+// Backups when no other folder is chosen, or the chosen one's disk is not mounted.
+export const localBackupDir = (env: NodeJS.ProcessEnv = process.env) => path.join(dataDir(env), 'backups');

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { chooseBackupDir, restoreBackup, startBackupSchedule } from './backup';
-import { dataDir, databasePath, socketPath } from './config';
+import { databasePath, localBackupDir, socketPath } from './config';
 import { openDatabase } from './db';
 import { buildServer } from './server';
 
@@ -32,10 +32,10 @@ async function serve(): Promise<void> {
 
   // Opened only once this core owns the socket, so a second core never touches the data.
   const db = openDatabase(databasePath());
-  const app = buildServer({ version: NEURON_VERSION, db, logger: { level: 'info' } });
+  const app = buildServer({ version: NEURON_VERSION, db, backupDir: localBackupDir(), logger: { level: 'info' } });
   await app.listen({ path: socket });
   fs.chmodSync(socket, 0o600);
-  const stopBackups = startBackupSchedule(db, path.join(dataDir(), 'backups'), app.log);
+  const stopBackups = startBackupSchedule(db, localBackupDir(), app.log);
 
   // SIGTERM (systemd stop, logout, shutdown): finish requests in flight, then exit.
   let stopping = false;

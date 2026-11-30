@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('neuron', {
     recover: (input) => ipcRenderer.invoke('core:recover', input),
     newRecoveryKey: (input) => ipcRenderer.invoke('core:newRecoveryKey', input),
     confirmRecoveryKey: () => ipcRenderer.invoke('core:confirmRecoveryKey'),
+    system: () => ipcRenderer.invoke('core:system'),
+    activity: () => ipcRenderer.invoke('core:activity'),
+    sessions: () => ipcRenderer.invoke('core:sessions'),
+    endOtherSessions: () => ipcRenderer.invoke('core:endOtherSessions'),
     logout: () => ipcRenderer.invoke('core:logout'),
   },
 });

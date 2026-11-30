@@ -50,7 +50,7 @@ export default function App(){
     return res.message
   }
   const signOut=async()=>{await core.logout();signedOut()}
-  const homeActions={signOut,lock:()=>window.neuron?.lockScreen(),newRecoveryKey:()=>setS('newkey')}
+  const homeActions={signOut,signedOut,lock:()=>window.neuron?.lockScreen(),newRecoveryKey:()=>setS('newkey')}
 
   return(<MotionConfig reducedMotion="user">
     <SolarBackground/>

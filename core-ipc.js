@@ -84,10 +84,10 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
   }
 
   // A request for the signed-in user, with this computer's session.
-  async function signedInCall(urlPath, body) {
+  async function signedInCall(urlPath, body, method = 'POST') {
     const token = readToken();
     if (!token) return SIGNED_OUT;
-    const res = await coreRequest('POST', urlPath, { body, token, timeoutMs: AUTH_TIMEOUT_MS });
+    const res = await coreRequest(method, urlPath, { body, token, timeoutMs: AUTH_TIMEOUT_MS });
     if (res.status === 0) return CORE_DOWN;
     if (res.status === 401 && res.data?.error === 'signed_out') {
       forgetToken();
@@ -122,6 +122,11 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     );
     ipcMain.handle('core:newRecoveryKey', (_event, input) => signedInCall('/v1/auth/recovery-key', pick(input, ['password'])));
     ipcMain.handle('core:confirmRecoveryKey', () => signedInCall('/v1/auth/recovery-key/confirm'));
+    // The home's panels.
+    ipcMain.handle('core:system', () => signedInCall('/v1/system', undefined, 'GET'));
+    ipcMain.handle('core:activity', () => signedInCall('/v1/activity', undefined, 'GET'));
+    ipcMain.handle('core:sessions', () => signedInCall('/v1/auth/sessions', undefined, 'GET'));
+    ipcMain.handle('core:endOtherSessions', () => signedInCall('/v1/auth/sessions/end-others'));
     ipcMain.handle('core:logout', async () => {
       const token = readToken();
       if (token) await coreRequest('POST', '/v1/auth/logout', { token });

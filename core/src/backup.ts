@@ -48,11 +48,16 @@ export function listBackups(dir: string): string[] {
   return fs.readdirSync(dir).filter((name) => NAME.test(name)).sort().reverse();
 }
 
+// When a backup was made, from its name (a name listBackups returned).
+export function backupTime(name: string): number {
+  const [, day, h, m, s] = name.match(NAME)!;
+  return Date.parse(`${day}T${h}:${m}:${s}Z`);
+}
+
 export function backupDue(dir: string, now = Date.now()): boolean {
   const [newest] = listBackups(dir);
   if (!newest) return true;
-  const [, day, h, m, s] = newest.match(NAME)!;
-  return now - Date.parse(`${day}T${h}:${m}:${s}Z`) >= BACKUP_INTERVAL_MS;
+  return now - backupTime(newest) >= BACKUP_INTERVAL_MS;
 }
 
 // A consistent copy of the live database (SQLite's online backup), written under a

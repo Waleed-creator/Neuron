@@ -15,6 +15,7 @@ const sessionFile = path.join(work, 'session');
 app.setPath('userData', path.join(work, 'profile'));
 app.disableHardwareAcceleration();
 const { createCoreIpc } = require(path.join(repo, 'core-ipc.js'));
+const { coreRequest } = require(path.join(repo, 'core-client.js'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failed++; };
@@ -88,7 +89,7 @@ app.whenReady().then(async () => {
   // The home: the core opens the ring, a node opens its panel, Esc goes back.
   check(await js("document.activeElement?.classList.contains('holo')"), 'the core has the keyboard when the home appears');
   await js("document.activeElement.click()"); await wait(450);
-  check(await js("document.querySelectorAll('.ring .node').length") === 4, 'the core opens the ring with its 4 nodes');
+  check(await js("document.querySelectorAll('.ring .node').length") === 6, 'the core opens the ring with its 6 nodes');
   check(await js("document.activeElement?.classList.contains('node')"), 'the ring puts the keyboard on its first node'); await shot('9-ring.png');
   await ringNode('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
@@ -102,6 +103,27 @@ app.whenReady().then(async () => {
   check(settingsKey && settingsKey !== key, 'Security made a different key');
   key = settingsKey;
   await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'and returns to the home');
+
+  // Security lists the sessions; a sign-in from elsewhere can be ended from here.
+  const elsewhere = (await coreRequest('POST', '/v1/auth/login', { body: { username: 'waleed', password: 'correct horse 1!' }, timeoutMs: 15000 })).data.token;
+  await ringNode('Security'); await until('Where you are signed in');
+  check(await until('Another sign-in') && (await bodyText()).includes('This computer'), 'Security lists this computer and the other sign-in'); await shot('12-security.png');
+  await click('Sign out of the other session');
+  check(await until('Signed out of 1 other session.'), 'Security signs out the other session');
+  check((await coreRequest('GET', '/v1/auth/me', { token: elsewhere })).status === 401, 'the other session no longer works');
+  check(!(await bodyText()).includes('Another sign-in'), 'and the list shows only this computer');
+  // System: the core and its backups.
+  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await ringNode('System');
+  check(await until('Schema') && await until('None yet') && (await bodyText()).includes(path.join(work, 'data', 'backups')), 'System shows the core and where backups go'); await shot('10-system.png');
+  // Activity: the audit log, newest first.
+  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await ringNode('Activity');
+  await until('Household set up');
+  const feed = await bodyText(), newer = feed.indexOf('Signed out other sessions'), older = feed.indexOf('Household set up');
+  check(newer >= 0 && older > newer, 'Activity shows the audit log, newest first'); await shot('11-activity.png');
+  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
   const mode = fs.statSync(sessionFile).mode & 0o777;
   check(mode === 0o600, `session file is private (${mode.toString(8)})`);

@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit && tsc -p core",
     "test": "vitest run",
     "e2e": "npm run build && electron e2e/signin",
+    "e2e:gnome": "npm run build && e2e/gnome/run.sh",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --linux deb"
   },

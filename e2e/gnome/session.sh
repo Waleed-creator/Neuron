@@ -1,0 +1,94 @@
+#!/bin/bash
+# Runs inside the test's private D-Bus (see run.sh): starts a headless GNOME Shell with the
+# NEURON Desktop extension, then checks the desktop, Activities and Show Apps.
+set -u
+ulimit -c 0 # a crash here must not leave a crash report for the real session
+ELECTRON="$REPO/node_modules/electron/dist/electron"
+RESULTS="$WORK/results"
+: > "$RESULTS"
+check() { if [ "$1" = true ]; then echo "PASS  $2"; else echo "FAIL  $2"; fi | tee -a "$RESULTS"; }
+
+dconf write /org/gnome/shell/enabled-extensions "['neuron-desktop@neuron', 'neuron-test@local']"
+mkdir -p "$WORK/rt/neuron" && chmod 700 "$WORK/rt/neuron"
+NEURON_CORE_SOCKET="$WORK/rt/neuron/core.sock" NEURON_CORE_DATA="$WORK/core" ELECTRON_RUN_AS_NODE=1 \
+  "$ELECTRON" "$REPO/core/dist/neuron-core.js" > "$WORK/core.log" 2>&1 &
+CORE=$!
+# Headless shells turn animations off; the transitions are part of what is checked.
+gnome-shell --headless --force-animations --wayland --no-x11 --virtual-monitor 1920x1080 \
+  --wayland-display=neuron-test > "$WORK/shell.log" 2>&1 &
+SHELL_PID=$!
+cleanup() {
+  kill "$SHELL_PID" "$CORE" 2>/dev/null
+  pkill -f "$ELECTRON $REPO --neuron-desktop" 2>/dev/null
+}
+trap cleanup EXIT
+
+# Eval answers "(true, '<result as JSON>')", escaped once more by gdbus; js prints the result
+# plainly (a JSON object made with JSON.stringify comes out as its text, without escapes).
+js() { gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+  --method org.gnome.Shell.Eval "$1" 2>/dev/null | sed -E "s/^\(true, '(.*)'\)$/\1/" | sed -E 's/\\//g; s/^"(.*)"$/\1/'; }
+shot() { gdbus call --session --dest org.gnome.Shell.Screenshot --object-path /org/gnome/Shell/Screenshot \
+  --method org.gnome.Shell.Screenshot.Screenshot false false "$WORK/shots/$1.png" >/dev/null 2>&1; }
+visibility() { cat "$WORK/rt/neuron/visibility" 2>/dev/null; }
+wait_for() { for _ in $(seq 1 80); do eval "$1" && return 0; sleep 0.25; done; return 1; }
+
+wait_for '[ "$(js 1)" = 1 ]' || { check false 'GNOME Shell starts headless'; exit 1; }
+wait_for '[ -n "$(visibility)" ]'
+# The window types: 1 is DESKTOP.
+check "$([ "$(js 'global.get_window_actors().filter(a => a.meta_window.get_window_type() === 1).length')" = 1 ] && echo true)" \
+  "NEURON's window is the desktop"
+js 'Main.overview.hide()' >/dev/null; sleep 5
+
+# The live view of NEURON on the shown workspace: visible, with a source, laid out, rounded,
+# and placed where the window is (the window actor's own position and size, scaled).
+LIVE='(() => { let r = null; const walk = a => { const l = a._neuronLive; if (l && l.get_allocation_box().get_width() > 0) { const box = l.get_allocation_box(), c = l._clone.get_allocation_box(), s = l._clone.source, m = Main.layoutManager.primaryMonitor, k = box.get_width() / m.width, [x, y] = s.get_position(), [w] = s.get_size(); r = {visible: l.visible, radius: a._bgManager.backgroundActor.content.rounded_clip_radius, placed: Math.abs(c.x1 - (x - m.x) * k) < 0.5 && Math.abs(c.get_width() - w * k) < 0.5}; } a.get_children().forEach(walk); }; walk(Main.layoutManager.overviewGroup); return JSON.stringify(r); })()'
+WALLPAPER="$WORK/data/neuron/desktop-background.jpg"
+wallpaper_time() { stat -c %Y.%y "$WALLPAPER" 2>/dev/null; }
+
+check "$([ "$(visibility)" = visible ] && echo true)" 'on the desktop NEURON is told it is visible'
+picture=$(wallpaper_time)
+js 'Main.overview.show()' >/dev/null; sleep 1.5
+check "$([ "$(visibility)" = overview ] && echo true)" "in Activities NEURON is told 'overview' (keeps running, takes no pictures)"
+live=$(js "$LIVE")
+check "$(echo "$live" | grep -q '"visible":true' && echo "$live" | grep -q '"placed":true' && echo true)" \
+  "Activities shows NEURON live, placed where its window is ($live)"
+check "$(echo "$live" | grep -qE '"radius":[1-9]' && echo true)" 'its corners are rounded like GNOME rounds the wallpaper'
+shot activities-1; sleep 1; shot activities-2
+if /usr/bin/python3 -I -c 'import PIL' 2>/dev/null; then
+  moved=$(/usr/bin/python3 -I - "$WORK/shots/activities-1.png" "$WORK/shots/activities-2.png" <<'EOF'
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(p).convert('L') for p in sys.argv[1:3])
+print(sum(1 for v in ImageChops.difference(a, b).get_flattened_data() if v > 24))
+EOF
+)
+  check "$([ "${moved:-0}" -gt 200 ] && echo true)" "the view is live: $moved pixels changed in 1 s"
+else
+  echo "SKIP  the view is live (python3-pil is not installed)"
+fi
+js 'Main.overview.hide()' >/dev/null; sleep 2
+check "$([ "$(wallpaper_time)" = "$picture" ] && echo true)" 'no picture is taken while Activities is open'
+check "$([ "$(visibility)" = visible ] && echo true)" 'back on the desktop NEURON is told it is visible'
+
+js 'Main.overview.showApps()' >/dev/null; sleep 2; shot show-apps
+check "$([ "$(visibility)" = overview ] && echo "$(js "$LIVE")" | grep -q '"visible":true' && echo true)" \
+  'Show Apps shows NEURON live too'
+js 'Main.overview.hide()' >/dev/null; sleep 2
+
+# The opening, ten times slower, photographed on the way (for a look; not checked).
+js 'imports.gi.St.Settings.get().slow_down_factor = 10' >/dev/null
+js 'Main.overview.show()' >/dev/null; sleep 0.6; shot opening-1; sleep 0.8; shot opening-2; sleep 2
+js 'Main.overview.hide()' >/dev/null; sleep 0.8; shot closing; sleep 3
+js 'imports.gi.St.Settings.get().slow_down_factor = 1' >/dev/null
+
+js 'Main.extensionManager.disableExtension("neuron-desktop@neuron")' >/dev/null; sleep 2
+check "$([ "$(js "$LIVE")" = null ] && [ "$(js '(() => { let n = 0; const walk = a => { if (a._neuronLive) n++; a.get_children().forEach(walk); }; walk(Main.layoutManager.overviewGroup); return n; })()')" = 0 ] && echo true)" \
+  'turning the extension off removes every live view'
+js 'Main.extensionManager.enableExtension("neuron-desktop@neuron")' >/dev/null
+wait_for '[ "$(js "global.get_window_actors().filter(a => a.meta_window.get_window_type() === 1).length")" = 1 ]'
+js 'Main.overview.show()' >/dev/null; sleep 1.5
+check "$(js "$LIVE" | grep -q '"visible":true' && echo true)" 'turning it on again brings them back'
+js 'Main.overview.hide()' >/dev/null; sleep 1
+
+grep -E "JS ERROR|NEURON Desktop: (cannot|launch failed)" "$WORK/shell.log" > "$WORK/errors.log"
+check "$([ ! -s "$WORK/errors.log" ] && echo true)" 'GNOME Shell logged no error from the extension'

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The extension starts NEURON through `systemd-run --user --scope ... -- <command>`. The test
+# session has no systemd user manager of its own, so this runs the command directly.
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"

@@ -10,6 +10,10 @@ npm run typecheck    # TypeScript check
 npm run build        # production bundle in renderer-dist/ (relative Electron file:// paths)
 npm start            # build and launch the Electron desktop app
 npm run dist          # build and package a Linux .deb in release/
+npm test             # unit tests (core and page)
+npm run e2e          # sign in and the home, in a hidden NEURON window with a real core
+npm run e2e:gnome    # the GNOME extension (Activities, Show Apps) in a headless GNOME Shell 50
+                     # of its own: own D-Bus, settings and NEURON; the real session is untouched
 ```
 
 ## Drop into your Electron + React project

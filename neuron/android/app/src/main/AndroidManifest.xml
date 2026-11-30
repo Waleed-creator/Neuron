@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Talks to the NEURON Hub on the home network or the family VPN. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No cloud backup: the stored pairing is encrypted with a Keystore key that a backup
+         cannot carry to another phone. -->
     <application
-        android:label="neuron"
+        android:label="NEURON"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

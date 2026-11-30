@@ -1,0 +1,30 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'session.dart';
+
+/// What the phone keeps between starts, encrypted with a key of its own in the Android
+/// Keystore (flutter_secure_storage): the paired Hub, and the Hub's last answers, shown while
+/// the Hub cannot be reached.
+class Store {
+  const Store();
+
+  static const _storage = FlutterSecureStorage();
+
+  Future<Paired?> paired() async {
+    final text = await _storage.read(key: 'paired');
+    return text == null ? null : Paired.fromJson(jsonDecode(text) as Map<String, dynamic>);
+  }
+
+  Future<void> savePaired(Paired paired) => _storage.write(key: 'paired', value: jsonEncode(paired.toJson()));
+
+  Future<Map<String, dynamic>?> snapshot() async {
+    final text = await _storage.read(key: 'snapshot');
+    return text == null ? null : jsonDecode(text) as Map<String, dynamic>;
+  }
+
+  Future<void> saveSnapshot(Map<String, dynamic> snapshot) => _storage.write(key: 'snapshot', value: jsonEncode(snapshot));
+
+  Future<void> clear() => _storage.deleteAll();
+}

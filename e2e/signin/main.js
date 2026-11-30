@@ -90,10 +90,24 @@ app.whenReady().then(async () => {
   await open(); check(await onHome() && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home');
 
   // The home: the core opens the ring, a node opens its panel, Esc goes back.
+  // From here the page behaves as on the focused desktop: a hidden window never has the
+  // system's focus, so :focus-visible would not match; DevTools' focus emulation stands in.
+  wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   check(await js("document.activeElement?.classList.contains('holo')"), 'the core has the keyboard when the home appears');
-  await js("document.activeElement.click()"); await wait(450);
-  check(await js("document.querySelectorAll('.ring .node').length") === 6, 'the core opens the ring with its 6 nodes');
-  check(await js("document.activeElement?.classList.contains('node')"), 'the ring puts the keyboard on its first node'); await shot('9-ring.png');
+  const press = (keyCode, char) => { wc.sendInputEvent({ type: 'keyDown', keyCode }); if (char) wc.sendInputEvent({ type: 'char', keyCode: char }); wc.sendInputEvent({ type: 'keyUp', keyCode }); };
+  const clickCore = async () => { const r = JSON.parse(await js("JSON.stringify(document.querySelector('.holo').getBoundingClientRect())")); const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); wc.sendInputEvent({ type: 'mouseMove', x, y }); wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); };
+  // Opened from the keyboard: the first node has the keyboard, lit without a box around it.
+  press('Space', ' '); await wait(450);
+  check(await js("document.querySelectorAll('.ring .node').length") === 6, 'Space on the core opens the ring with its 6 nodes');
+  check(await js("(n => n?.classList.contains('node') && n.matches(':focus-visible') && getComputedStyle(n).outlineStyle === 'none' && getComputedStyle(n.querySelector('.ni')).borderTopColor === 'rgb(94, 230, 245)')(document.activeElement)"), 'opened from the keyboard, the first node has the keyboard, lit without a box');
+  check(await js("+getComputedStyle(document.querySelector('.holo .r4')).opacity > .5"), 'the core stays lit while the ring is open');
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
+  check(!(await js("!!document.querySelector('.ring')")) && (await js("document.activeElement?.classList.contains('holo')")), 'Esc closes the ring and gives the keyboard back to the core');
+  // Opened with the mouse: no node is lit; an arrow key moves onto the first one.
+  await clickCore(); await wait(450);
+  check(await js("document.activeElement?.classList.contains('ring') && getComputedStyle(document.activeElement).outlineStyle === 'none' && !document.querySelector('.ring .node:focus')"), 'opened with the mouse, no node is lit'); await shot('9-ring.png');
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"); await wait(100);
+  check(await js("document.activeElement === document.querySelector('.ring .node')"), 'an arrow key then moves onto the first node');
   await ringNode('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
   await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
@@ -184,13 +198,10 @@ app.whenReady().then(async () => {
   let paints = 0; const onPaint = () => paints++; wc.on('paint', onPaint); await wait(3000); wc.off('paint', onPaint);
   check(paints === 0, `the idle home draws no frames (${paints} in 3 s)`);
   // Keyboard focus on the core: its inner ring and glow light up, no hard outline around it.
-  // A hidden window never has the system's focus, so :focus-visible would not match there;
-  // DevTools' focus emulation makes it behave like the focused desktop.
-  wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // (Focus is emulated since the home appeared, see above.)
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   await js("(h => { h.blur(); h.focus() })(document.querySelector('.holo'))"); await wait(400);
   check(await js("(h => h.matches(':focus-visible') && getComputedStyle(h).outlineStyle === 'none' && +getComputedStyle(h.querySelector('.r4')).opacity > .5)(document.querySelector('.holo'))"), 'keyboard focus lights the core up instead of drawing an outline'); await shot('14-focus.png');
-  wc.debugger.detach();
 
   core.kill('SIGKILL'); await wait(300); fs.rmSync(socket, { force: true });
   await open(); check(await until("NEURON's core is not answering", 20000), 'core down shows its screen'); await shot('6-down.png');

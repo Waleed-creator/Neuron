@@ -102,8 +102,9 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 /* Keyboard focus on the core lights up its inner ring and glow (a hard outline around it
    looked like one more ring). */
 .holo:focus-visible{outline:0}
-.holo:focus-visible .r4{opacity:.7;stroke-width:2}
-.holo:focus-visible .logo{filter:drop-shadow(0 0 22px rgba(94,230,245,.75))}
+/* Lit the same way while the ring is open, so opening it does not dim the core. */
+.holo:focus-visible .r4,.holo.open .r4{opacity:.7;stroke-width:2}
+.holo:focus-visible .logo,.holo.open .logo{filter:drop-shadow(0 0 22px rgba(94,230,245,.75))}
 .holo .glow{position:absolute;inset:16%;border-radius:50%;background:radial-gradient(circle,rgba(94,230,245,.24) 0%,rgba(94,230,245,.06) 45%,transparent 70%);animation:breathe 5s ease-in-out infinite}
 .holo .rings{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor}
 .holo .rings g{transform-origin:160px 160px}
@@ -122,12 +123,14 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 @media (prefers-reduced-motion:reduce){.holo .glow,.holo .rings g,.holo .scan::after{animation:none}}
 /* The ring */
 .ring{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:3}
+.ring:focus{outline:0}
 .ring .spokes{position:absolute;inset:0;width:100%;height:100%;stroke:var(--holo);stroke-opacity:.35;stroke-width:1;stroke-dasharray:3 5}
 .node{position:absolute;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:8px;width:110px;padding:8px 0;border:0;background:none;color:var(--tx);cursor:pointer;border-radius:16px}
 .node .ni{width:58px;height:58px;border-radius:50%;display:grid;place-content:center;color:var(--holo);border:1px solid rgba(94,230,245,.35);background:radial-gradient(circle,rgba(94,230,245,.12),rgba(7,11,18,.92) 70%);box-shadow:0 0 22px -6px rgba(94,230,245,.45);transition:border-color .2s,box-shadow .2s}
 .node .nl{font:600 13px var(--f);letter-spacing:.02em}
 .node:hover .ni,.node:focus-visible .ni{border-color:var(--holo);box-shadow:0 0 30px -4px rgba(94,230,245,.75)}
-.node:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* Keyboard focus on a node lights its circle (above) and its name: no box around it. */
+.node:focus-visible{outline:0}.node:focus-visible .nl{color:var(--holo)}
 /* Panels open over the home, on the right */
 .panel{position:fixed;top:30px;right:30px;bottom:30px;width:min(440px,calc(100vw - 60px));z-index:20;display:flex;flex-direction:column;padding:22px 24px}
 .panel header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--ln)}

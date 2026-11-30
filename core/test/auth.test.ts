@@ -66,7 +66,7 @@ describe('household setup', () => {
 
 describe('sign in', () => {
   it('works with the right password and gives a session that sign out ends', async () => {
-    const { call, setUp } = setup();
+    const { db, call, setUp } = setup();
     await setUp();
     const res = await call('POST', '/v1/auth/login', { username: 'WALEED', password: OWNER.password });
     expect(res.statusCode).toBe(200);
@@ -77,6 +77,7 @@ describe('sign in', () => {
     const after = await call('GET', '/v1/auth/me', undefined, token);
     expect(after.statusCode).toBe(401);
     expect(after.json()).toEqual({ error: 'signed_out', message: 'Sign in again.' });
+    expect(auditActions(db).slice(-2)).toEqual(['signed in', 'signed out']);
   });
 
   it('gives the same answer for a wrong password and an unknown username', async () => {

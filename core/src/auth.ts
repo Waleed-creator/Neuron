@@ -97,8 +97,10 @@ export function renewSession(db: DatabaseSync, token: string, now = Date.now()):
   );
 }
 
-export function endSession(db: DatabaseSync, token: string): void {
+// Sign out: ends this session and writes it to the audit log.
+export function endSession(db: DatabaseSync, user: User, token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash(token));
+  audit(db, user.username, 'signed out');
 }
 
 export interface Session {

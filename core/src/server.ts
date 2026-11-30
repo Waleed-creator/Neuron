@@ -140,7 +140,7 @@ export function buildServer({ version, db, backupDir = localBackupDir(), logger 
   });
 
   app.post('/v1/auth/logout', { preHandler: signedIn }, async (req, reply) => {
-    endSession(db, bearer(req)!);
+    endSession(db, currentUser(req), bearer(req)!);
     return reply.status(204).send();
   });
 

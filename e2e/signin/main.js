@@ -172,6 +172,25 @@ app.whenReady().then(async () => {
   check((await running()) > 0, 'the home moves while in use');
   await wait(9000);
   check((await running()) === 0 && (await js("document.documentElement.classList.contains('neuron-idle')")), 'after 8 s without input no animation runs on the home');
+  // The same after NEURON was covered by other windows and shown again.
+  await js("window.dispatchEvent(new PointerEvent('pointermove'))"); await wait(200);
+  wc.send('neuron:visibility', 'hidden'); await wait(300); wc.send('neuron:visibility', 'visible'); await wait(300);
+  check((await running()) > 0, 'shown again, the home moves');
+  await wait(9000);
+  check((await running()) === 0, 'and after 8 s without input it stands still again');
+  // Idle CPU, counted the way the screen sees it: the idle home draws no new frame at all.
+  // The background's packets glide to a stop in about 1.6 s after the 8 s, so wait for that.
+  await wait(2000);
+  let paints = 0; const onPaint = () => paints++; wc.on('paint', onPaint); await wait(3000); wc.off('paint', onPaint);
+  check(paints === 0, `the idle home draws no frames (${paints} in 3 s)`);
+  // Keyboard focus on the core: its inner ring and glow light up, no hard outline around it.
+  // A hidden window never has the system's focus, so :focus-visible would not match there;
+  // DevTools' focus emulation makes it behave like the focused desktop.
+  wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+  await js("(h => { h.blur(); h.focus() })(document.querySelector('.holo'))"); await wait(400);
+  check(await js("(h => h.matches(':focus-visible') && getComputedStyle(h).outlineStyle === 'none' && +getComputedStyle(h.querySelector('.r4')).opacity > .5)(document.querySelector('.holo'))"), 'keyboard focus lights the core up instead of drawing an outline'); await shot('14-focus.png');
+  wc.debugger.detach();
 
   core.kill('SIGKILL'); await wait(300); fs.rmSync(socket, { force: true });
   await open(); check(await until("NEURON's core is not answering", 20000), 'core down shows its screen'); await shot('6-down.png');

@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
   check((await bodyText()).includes('Save the key first'), 'Continue is refused until the key is marked saved');
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
   check(await onHome(), 'saving the key ends on the home'); await shot('3-home.png');
-  check(!(await js("!!document.querySelector('.topbar button, .topbar .clock')")) && !(await bodyText()).includes('Waleed'), 'the top bar shows only the NEURON name');
+  check(!(await js("!!document.querySelector('.topbar')")) && !(await bodyText()).includes('NEURON'), 'the home shows the core alone, no top bar');
   await open(); check(await onHome() && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home');
 
   // The home: the core opens the ring, a node opens its panel, Esc goes back.

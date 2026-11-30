@@ -88,7 +88,6 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
   const choose=(m:Module)=>{setRing(false);if(m.run)m.run(actions);else setActive(m)}
   const closePanel=()=>{setActive(null);setRing(true)}
   return(<main className="home">
-    <header className="topbar"><span className="brand">NEURON</span></header>
     {/* A click on the empty home closes the ring. */}
     <div className="backdrop" onClick={()=>ring&&closeRing()}/>
     <div className="stage" ref={coreRef}>

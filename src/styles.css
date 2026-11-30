@@ -93,8 +93,6 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 /* ── HOME: the robot logo as a hologram, the command ring and panels ── */
 .home{position:fixed;inset:0;z-index:10;display:grid;place-items:center}
 .home .backdrop{position:absolute;inset:0}
-.topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:22px 30px;z-index:2;pointer-events:none}
-.brand{font:500 12px var(--m);letter-spacing:.32em;color:var(--mu)}
 kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-radius:6px;color:var(--mu);background:var(--surface-2)}
 .stage{position:relative;width:560px;height:560px;display:grid;place-items:center;z-index:1}
 .hint{position:absolute;bottom:14vh;font:500 12px var(--m);letter-spacing:.16em;color:var(--mu);text-transform:uppercase}
@@ -127,7 +125,7 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 .node:hover .ni,.node:focus-visible .ni{border-color:var(--holo);box-shadow:0 0 30px -4px rgba(94,230,245,.75)}
 .node:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 /* Panels open over the home, on the right */
-.panel{position:fixed;top:84px;right:30px;bottom:30px;width:min(440px,calc(100vw - 60px));z-index:20;display:flex;flex-direction:column;padding:22px 24px}
+.panel{position:fixed;top:30px;right:30px;bottom:30px;width:min(440px,calc(100vw - 60px));z-index:20;display:flex;flex-direction:column;padding:22px 24px}
 .panel header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--ln)}
 .panel header h2{font:600 20px var(--d);letter-spacing:-.01em;flex:1}
 .panel .ni{width:38px;height:38px;border-radius:50%;display:grid;place-content:center;color:var(--holo);border:1px solid rgba(94,230,245,.35)}

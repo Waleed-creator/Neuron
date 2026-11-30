@@ -5,7 +5,8 @@
  *  - turns its window into a desktop window: always below every other window,
  *    on every workspace, never minimized, hidden from the dock, Alt+Tab and window picker
  *  - tells NEURON when it is completely covered, so it can pause its animations
- *  - uses NEURON's own picture as the wallpaper, so Activities and Show Apps look like NEURON
+ *  - shows NEURON live in Activities and Show Apps, rounded like GNOME's wallpaper there
+ *  - uses NEURON's own picture as the wallpaper (seen while NEURON starts or restarts)
  *  - shows NEURON's start-up picture on the lock screen and while NEURON restarts
  *  - relaunches NEURON if it exits or crashes
  *  - stops NEURON and restores the previous wallpaper when this extension is disabled
@@ -13,8 +14,11 @@
  * Wayland does not let an app place itself below other windows, so NEURON is started
  * through Meta.WaylandClient: that lets the shell know which windows really belong to it.
  */
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -47,6 +51,113 @@ const QUICK_EXIT_US = 5 * GLib.USEC_PER_SEC;
 const TERM_GRACE_MS = 3000;
 const VISIBILITY_DELAY_MS = 100;
 
+// ---- Activities: NEURON live ---------------------------------------------------
+// In Activities and Show Apps each workspace shows the desktop, which GNOME draws as the
+// wallpaper with rounded corners. On NEURON's monitor a clone of NEURON's window is laid
+// over that wallpaper, so the workspace shows NEURON itself, live, as it is on screen.
+
+// Rounds the work area's corners inside a picture of the whole monitor, the way GNOME
+// rounds its wallpaper (Meta.BackgroundContent's rounded clip). Units: monitor pixels.
+const CORNER_DECLARATIONS = `
+uniform vec2 size;    // the whole monitor
+uniform vec4 bounds;  // the work area in it: x, y, width, height
+uniform float radius;
+`;
+const CORNER_CODE = `
+vec2 p = cogl_tex_coord_in[0].xy * size - bounds.xy;
+vec2 edge = min(p, bounds.zw - p); // distance to the nearest side and to the nearest top/bottom
+float alpha = 1.0;
+if (edge.x < 0.0 || edge.y < 0.0)
+    alpha = 0.0;
+else if (edge.x < radius && edge.y < radius)
+    alpha = clamp(radius - distance(edge, vec2(radius)) + 0.5, 0.0, 1.0);
+cogl_color_out *= alpha;
+`;
+
+const RoundedCorners = GObject.registerClass(
+class RoundedCorners extends Shell.GLSLEffect {
+    vfunc_build_pipeline() {
+        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, CORNER_DECLARATIONS, CORNER_CODE, false);
+    }
+
+    update(size, bounds, radius) {
+        this.set_uniform_float(this.get_uniform_location('size'), 2, size);
+        this.set_uniform_float(this.get_uniform_location('bounds'), 4, bounds);
+        this.set_uniform_float(this.get_uniform_location('radius'), 1, [radius]);
+        this.queue_repaint();
+    }
+});
+
+// NEURON on one workspace in Activities. It fills the workspace's wallpaper group, which
+// stands for the whole monitor, and draws NEURON's window where it is on that monitor.
+const NeuronLive = GObject.registerClass(
+class NeuronLive extends Clutter.Actor {
+    _init(background) {
+        super._init({x_expand: true, y_expand: true, clip_to_allocation: true});
+        this._background = background;
+        this._clone = new Clutter.Clone();
+        this.add_child(this._clone);
+        this._corners = new RoundedCorners();
+        this.add_effect(this._corners);
+        // GNOME rounds the corners more as Activities opens, and less as it closes.
+        background._stateAdjustment?.connectObject('notify::value', () => this._updateCorners(), this);
+        this.visible = false;
+    }
+
+    setSource(actor) {
+        if (this._clone.source === actor)
+            return;
+        this._clone.source?.disconnectObject(this);
+        this._clone.source = actor;
+        actor?.connectObject('notify::allocation', () => this.queue_relayout(), this);
+        this.visible = !!actor;
+        this.queue_relayout();
+    }
+
+    // No size of its own: GNOME sizes the workspaces by what they contain, and a clone
+    // would ask for the whole screen.
+    vfunc_get_preferred_width(_forHeight) {
+        return [0, 0];
+    }
+
+    vfunc_get_preferred_height(_forWidth) {
+        return [0, 0];
+    }
+
+    vfunc_allocate(box) {
+        this.set_allocation(box);
+        const monitor = Main.layoutManager.monitors[this._background._monitorIndex];
+        const source = this._clone.source;
+        if (!monitor || !source)
+            return;
+        // The window's own position and size (not the screen's): a window actor can be a
+        // little bigger than the window, and the clone has to line up with the wallpaper.
+        const [width, height] = box.get_size();
+        const scaleX = width / monitor.width;
+        const scaleY = height / monitor.height;
+        const [x, y] = source.get_position();
+        const [sourceWidth, sourceHeight] = source.get_size();
+        const child = new Clutter.ActorBox();
+        child.set_origin((x - monitor.x) * scaleX, (y - monitor.y) * scaleY);
+        child.set_size(sourceWidth * scaleX, sourceHeight * scaleY);
+        this._clone.allocate(child);
+        this._updateCorners();
+    }
+
+    _updateCorners() {
+        const background = this._background;
+        const monitor = Main.layoutManager.monitors[background._monitorIndex];
+        const area = background._workarea;
+        const content = background._bgManager?.backgroundActor?.content;
+        if (!monitor || !area || !content)
+            return;
+        this._corners.update(
+            [monitor.width, monitor.height],
+            [area.x - monitor.x, area.y - monitor.y, area.width, area.height],
+            content.rounded_clip_radius);
+    }
+});
+
 export default class NeuronDesktopExtension extends Extension {
     enable() {
         this._enabled = true;
@@ -60,6 +171,7 @@ export default class NeuronDesktopExtension extends Extension {
         this._visibility = null;
         this._shellSignals = [];
         this._patches = [];
+        this._liveBackgrounds = new Set(); // Activities' workspace backgrounds showing NEURON
 
         GLib.mkdir_with_parents(RUNTIME_DIR, 0o700);
         GLib.mkdir_with_parents(WALLPAPER_DIR, 0o755);
@@ -288,6 +400,7 @@ export default class NeuronDesktopExtension extends Extension {
 
         this._place(win);
         this._refreshWindow(win);
+        this._updateLive();
         console.log('NEURON Desktop: window is now the desktop');
     }
 
@@ -303,6 +416,16 @@ export default class NeuronDesktopExtension extends Extension {
                 // window already destroyed
             }
         }
+        this._updateLive();
+    }
+
+    _desktopActor() {
+        for (const win of this._windows.keys()) {
+            const actor = win.get_compositor_private();
+            if (actor)
+                return actor;
+        }
+        return null;
     }
 
     _place(win) {
@@ -350,10 +473,12 @@ export default class NeuronDesktopExtension extends Extension {
     }
 
     _computeVisibility() {
-        // Activities and Show Apps show NEURON's picture, not its window: NEURON must not
-        // run there, or a picture it takes would replace the one on screen mid-view.
-        if (Main.sessionMode.isLocked || Main.overview.visible)
+        if (Main.sessionMode.isLocked)
             return 'hidden';
+        // Activities and Show Apps show NEURON live, so it keeps running there. It takes no
+        // picture meanwhile: a new wallpaper would make GNOME swap it in on screen.
+        if (Main.overview.visible)
+            return this._windows.size ? 'overview' : 'hidden';
         if (this._windows.size === 0)
             return 'visible';
 
@@ -428,8 +553,14 @@ export default class NeuronDesktopExtension extends Extension {
             return undefined;
         });
 
-        // Activities and Show Apps show NEURON through the wallpaper (NEURON's own
-        // picture, see below), which GNOME sizes and rounds itself.
+        // Activities and Show Apps: NEURON live on each workspace of its monitor (NeuronLive),
+        // for the workspaces made from now on and those that already exist.
+        this._patch(WorkspaceUI.WorkspaceBackground.prototype, '_init', original => function (...args) {
+            original.apply(this, args);
+            ext._addLive(this);
+        });
+        for (const background of this._findBackgrounds(Main.layoutManager.overviewGroup))
+            this._addLive(background);
 
         // Never offer NEURON as a window to pick, even if the window-list hint is ignored.
         this._patch(WorkspaceUI.Workspace.prototype, '_isOverviewWindow', original => function (win) {
@@ -455,6 +586,47 @@ export default class NeuronDesktopExtension extends Extension {
         for (const [proto, name, original] of this._patches.reverse())
             proto[name] = original;
         this._patches = [];
+        for (const background of this._liveBackgrounds) {
+            background._neuronLive?.destroy();
+            delete background._neuronLive;
+        }
+        this._liveBackgrounds.clear();
+    }
+
+    _findBackgrounds(actor, found = []) {
+        if (actor instanceof WorkspaceUI.WorkspaceBackground)
+            found.push(actor);
+        for (const child of actor.get_children())
+            this._findBackgrounds(child, found);
+        return found;
+    }
+
+    _addLive(background) {
+        if (background._neuronLive || background._monitorIndex !== Main.layoutManager.primaryIndex ||
+            !background._backgroundGroup)
+            return;
+        try {
+            const live = new NeuronLive(background);
+            const group = background._backgroundGroup;
+            group.add_child(live);
+            // GNOME adds a new wallpaper actor when the picture changes: stay above it.
+            group.connectObject('child-added', (_group, child) => {
+                if (child !== live)
+                    group.set_child_above_sibling(live, null);
+            }, live);
+            background.connectObject('destroy', () => this._liveBackgrounds.delete(background), live);
+            background._neuronLive = live;
+            this._liveBackgrounds.add(background);
+            live.setSource(this._desktopActor());
+        } catch (e) {
+            console.error(`NEURON Desktop: cannot show NEURON live in Activities: ${e.message}`);
+        }
+    }
+
+    _updateLive() {
+        const actor = this._desktopActor();
+        for (const background of this._liveBackgrounds)
+            background._neuronLive?.setSource(actor);
     }
 
     // ---- wallpaper ----------------------------------------------------------

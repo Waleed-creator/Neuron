@@ -37,6 +37,8 @@ const RENDERER_CRASH_WINDOW_MS = 60000;
 
 let mainWindow = null;
 let allowQuit = false;
+// What the extension reports: 'visible', 'hidden' (covered or locked) or 'overview'
+// (Activities or Show Apps, which show NEURON live: it runs, but takes no pictures).
 let visibility = 'visible';
 let wallpaperTimer = null;
 let wallpaperDue = 0;
@@ -266,7 +268,7 @@ function watchVisibility() {
     } catch {
       // no file yet: the extension has not reported anything, assume visible
     }
-    if (state !== 'hidden') state = 'visible';
+    if (state !== 'hidden' && state !== 'overview') state = 'visible';
     if (state === visibility) return;
     visibility = state;
     sendVisibility();
@@ -285,7 +287,7 @@ function watchVisibility() {
 
 function sendVisibility() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('neuron:visibility', visibility);
+  mainWindow.webContents.send('neuron:visibility', visibility === 'hidden' ? 'hidden' : 'visible');
 }
 
 // ---- wallpaper: a picture of NEURON for boot, restarts and the lock screen ---------
@@ -317,8 +319,8 @@ async function saveWallpaper() {
   }
   try {
     const image = await mainWindow.webContents.capturePage();
-    // Hidden meanwhile (Activities opened): replacing the picture GNOME is showing would
-    // be seen, so take it once NEURON is back on screen.
+    // Hidden or in Activities meanwhile: GNOME would swap the new picture in on screen,
+    // so take it once NEURON is back on the desktop.
     if (visibility !== 'visible') {
       wallpaperPending = true;
       return;

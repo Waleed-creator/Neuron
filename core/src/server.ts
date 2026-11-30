@@ -1,3 +1,5 @@
+import http from 'node:http';
+import https from 'node:https';
 import type { DatabaseSync } from 'node:sqlite';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import {
@@ -20,6 +22,21 @@ import {
 import { backupDestination, backupTime, listBackups } from './backup';
 import { localBackupDir } from './config';
 import { schemaVersion } from './db';
+import {
+  createChallenge,
+  createPairingCode,
+  decideApproval,
+  DeviceError,
+  deviceForToken,
+  issueDeviceToken,
+  listDevices,
+  pairDevice,
+  pendingApprovals,
+  revokeDevice,
+  type Device,
+} from './devices';
+import { isHomePeer, pairingUri, type HubAddress, type HubNetwork } from './network';
+import type { HubTls } from './tls';
 
 export interface ServerOptions {
   version: string;
@@ -27,12 +44,16 @@ export interface ServerOptions {
   // Where backups go when no other folder is chosen (see backupDestination).
   backupDir?: string;
   logger?: FastifyServerOptions['logger'];
+  // When the core started (uptime); by default, when this server was built.
+  startedAt?: number;
+  // Listening for phones (hub-listener.ts). Without it, pairing is unavailable.
+  network?: HubNetwork;
 }
 
 // How many of the newest audit log entries /v1/activity returns.
 export const ACTIVITY_LIMIT = 50;
 
-const STATUS: Record<AuthError['code'], number> = {
+const AUTH_STATUS: Record<AuthError['code'], number> = {
   invalid: 401,
   locked: 429,
   not_set_up: 409,
@@ -40,8 +61,33 @@ const STATUS: Record<AuthError['code'], number> = {
   weak_password: 400,
 };
 
+const DEVICE_STATUS: Record<DeviceError['code'], number> = {
+  invalid: 401,
+  bad_key: 400,
+  pairing_expired: 410,
+  pending: 403,
+  revoked: 403,
+  denied: 403,
+  not_found: 404,
+};
+
 // Every error answers { error: <code>, message: <text a person can read> }.
 class BadRequest extends Error {}
+
+function answerErrors(app: FastifyInstance): void {
+  app.setErrorHandler((error: Error & { validation?: unknown; statusCode?: number }, req, reply) => {
+    if (error instanceof AuthError) {
+      if (error.retryAfterSeconds) reply.header('Retry-After', String(error.retryAfterSeconds));
+      return reply.status(AUTH_STATUS[error.code]).send({ error: error.code, message: error.message });
+    }
+    if (error instanceof DeviceError) return reply.status(DEVICE_STATUS[error.code]).send({ error: error.code, message: error.message });
+    if (error instanceof BadRequest || error.validation || error.statusCode === 400) {
+      return reply.status(400).send({ error: 'bad_request', message: error.message });
+    }
+    req.log.error({ err: error }, 'request failed');
+    return reply.status(500).send({ error: 'internal', message: 'Something went wrong in the NEURON core.' });
+  });
+}
 
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max }) as const;
 const body = (properties: Record<string, object>) => ({
@@ -64,22 +110,49 @@ function cleanName(raw: string): string {
 
 const bearer = (req: FastifyRequest) => req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
 
-// The core's HTTP API. Every route is versioned under /v1.
-export function buildServer({ version, db, backupDir = localBackupDir(), logger = false }: ServerOptions): FastifyInstance {
-  const app = Fastify({ logger });
-  const startedAt = Date.now();
+// What the desktop and the phones both show about the core.
+function coreStatus(db: DatabaseSync, version: string, startedAt: number) {
+  return { version, schemaVersion: schemaVersion(db), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) };
+}
 
-  app.setErrorHandler((error: Error & { validation?: unknown; statusCode?: number }, req, reply) => {
-    if (error instanceof AuthError) {
-      if (error.retryAfterSeconds) reply.header('Retry-After', String(error.retryAfterSeconds));
-      return reply.status(STATUS[error.code]).send({ error: error.code, message: error.message });
-    }
-    if (error instanceof BadRequest || error.validation || error.statusCode === 400) {
-      return reply.status(400).send({ error: 'bad_request', message: error.message });
-    }
-    req.log.error({ err: error }, 'request failed');
-    return reply.status(500).send({ error: 'internal', message: 'Something went wrong in the NEURON core.' });
+// The core's own state and its backups. chosenFolderMissing: the folder chosen for backups
+// when its disk is not mounted (backups then go to folder, on this computer).
+function systemInfo(db: DatabaseSync, backupDir: string, status: ReturnType<typeof coreStatus>) {
+  const { dir, fallbackFrom } = backupDestination(db, backupDir);
+  const names = listBackups(dir);
+  return {
+    ...status,
+    backups: {
+      folder: dir,
+      chosenFolderMissing: fallbackFrom ?? null,
+      count: names.length,
+      latestAt: names[0] ? new Date(backupTime(names[0])).toISOString() : null,
+    },
+  };
+}
+
+// The newest audit log entries, for the owner and admins only: it covers everyone.
+function sendActivity(db: DatabaseSync, user: User, reply: FastifyReply) {
+  if (!['owner', 'admin'].includes(user.role)) {
+    return reply.status(403).send({ error: 'forbidden', message: "Only the owner or an admin can see NEURON's activity." });
+  }
+  return reply.send({
+    entries: db.prepare('SELECT id, at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT ?').all(ACTIVITY_LIMIT),
   });
+}
+
+// The core's HTTP API on its Unix socket, for this computer's desktop. Every route is
+// versioned under /v1.
+export function buildServer({
+  version,
+  db,
+  backupDir = localBackupDir(),
+  logger = false,
+  startedAt = Date.now(),
+  network,
+}: ServerOptions): FastifyInstance {
+  const app = Fastify({ logger });
+  answerErrors(app);
 
   // Routes that need a signed-in user put it on req.user.
   const signedIn = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -91,7 +164,7 @@ export function buildServer({ version, db, backupDir = localBackupDir(), logger 
   };
   const currentUser = (req: FastifyRequest) => (req as FastifyRequest & { user: User }).user;
 
-  const status = () => ({ version, schemaVersion: schemaVersion(db), uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) });
+  const status = () => coreStatus(db, version, startedAt);
 
   app.get('/v1/health', async () => ({ status: 'ok', ...status() }));
 
@@ -152,31 +225,186 @@ export function buildServer({ version, db, backupDir = localBackupDir(), logger 
     ended: endOtherSessions(db, currentUser(req), bearer(req)!),
   }));
 
-  // The core's own state and its backups. chosenFolderMissing: the folder chosen for
-  // backups when its disk is not mounted (backups then go to folder, on this computer).
-  app.get('/v1/system', { preHandler: signedIn }, async () => {
-    const { dir, fallbackFrom } = backupDestination(db, backupDir);
-    const names = listBackups(dir);
+  app.get('/v1/system', { preHandler: signedIn }, async () => systemInfo(db, backupDir, status()));
+
+  app.get('/v1/activity', { preHandler: signedIn }, async (req, reply) => sendActivity(db, currentUser(req), reply));
+
+  // A pairing QR for a phone: the Hub starts listening on the home network (if it does not
+  // yet) and makes a one-time code that lives PAIRING_MINUTES.
+  app.post('/v1/devices/pairing', { preHandler: signedIn }, async (req, reply) => {
+    let hub: HubAddress;
+    try {
+      if (!network) throw new Error('this core does not listen for phones');
+      hub = await network.open();
+    } catch (error) {
+      req.log.error({ err: error }, 'could not listen for phones');
+      return reply
+        .status(503)
+        .send({ error: 'network_unavailable', message: 'NEURON could not open its connection for phones. Try again in a moment.' });
+    }
+    const { code, expiresAt } = createPairingCode(db, currentUser(req));
+    return reply.status(201).send({
+      qr: pairingUri(hub, code),
+      expiresAt: new Date(expiresAt).toISOString(),
+      hub: { name: hub.name, port: hub.port, addresses: hub.addresses },
+    });
+  });
+
+  // The user's phones, and where the Hub listens for them (null: it does not).
+  app.get('/v1/devices', { preHandler: signedIn }, async (req) => {
+    const hub = network?.current();
     return {
-      ...status(),
-      backups: {
-        folder: dir,
-        chosenFolderMissing: fallbackFrom ?? null,
-        count: names.length,
-        latestAt: names[0] ? new Date(backupTime(names[0])).toISOString() : null,
-      },
+      devices: listDevices(db, currentUser(req).id),
+      network: hub ? { name: hub.name, port: hub.port, addresses: hub.addresses } : null,
     };
   });
 
-  // The newest audit log entries, for the owner and admins only: it covers everyone.
-  app.get('/v1/activity', { preHandler: signedIn }, async (req, reply) => {
-    if (!['owner', 'admin'].includes(currentUser(req).role)) {
-      return reply.status(403).send({ error: 'forbidden', message: "Only the owner or an admin can see NEURON's activity." });
-    }
-    return {
-      entries: db.prepare('SELECT id, at, actor, action, detail FROM audit_log ORDER BY id DESC LIMIT ?').all(ACTIVITY_LIMIT),
-    };
+  app.delete<{ Params: { id: string } }>('/v1/devices/:id', { preHandler: signedIn }, async (req, reply) => {
+    revokeDevice(db, currentUser(req), req.params.id);
+    await network?.closeIfUnneeded();
+    return reply.status(204).send();
   });
+
+  return app;
+}
+
+export interface DeviceServerOptions {
+  version: string;
+  db: DatabaseSync;
+  hubId: string;
+  // The Hub's certificate. Without it (tests) the server speaks plain HTTP.
+  tls?: HubTls;
+  backupDir?: string;
+  logger?: FastifyServerOptions['logger'];
+  startedAt?: number;
+  // A phone was removed: the Hub may stop listening.
+  onDevicesChanged?: () => void;
+}
+
+// After FAILURE_LIMIT failed pairings, sign-ins or approvals from one address within
+// FAILURE_WINDOW_MS, that address must wait until the window ends.
+export const FAILURE_LIMIT = 10;
+const FAILURE_WINDOW_MS = 10 * 60 * 1000;
+const COUNTED_FAILURES: DeviceError['code'][] = ['invalid', 'bad_key', 'pairing_expired', 'not_found'];
+
+type DeviceRequest = FastifyRequest & { device: Device; user: User };
+
+// The API phones use, on the home network and the family VPN only (hub-listener.ts).
+export function buildDeviceServer({
+  version,
+  db,
+  hubId,
+  tls,
+  backupDir = localBackupDir(),
+  logger = false,
+  startedAt = Date.now(),
+  onDevicesChanged,
+}: DeviceServerOptions): FastifyInstance {
+  const app = Fastify({
+    logger,
+    // Fastify's own https option would give this server another type than the desktop's;
+    // the request handling is the same either way.
+    ...(tls && {
+      // TLS 1.3 only: the phone app brings its own TLS library, which has it on every Android.
+      serverFactory: (handler: http.RequestListener) =>
+        https.createServer({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.3' }, handler) as unknown as http.Server,
+    }),
+  });
+  answerErrors(app);
+
+  // A second check behind the one before TLS (hub-listener.ts).
+  app.addHook('onRequest', async (req, reply) => {
+    if (!isHomePeer(req.socket.remoteAddress)) {
+      return reply.status(403).send({ error: 'forbidden', message: 'NEURON answers only on the home network and the family VPN.' });
+    }
+  });
+
+  const failures = new Map<string, { count: number; until: number }>();
+  const peer = (req: FastifyRequest) => req.socket.remoteAddress ?? '';
+  const notLimited = async (req: FastifyRequest, reply: FastifyReply) => {
+    const entry = failures.get(peer(req));
+    if (entry && entry.until > Date.now() && entry.count >= FAILURE_LIMIT) {
+      reply.header('Retry-After', String(Math.ceil((entry.until - Date.now()) / 1000)));
+      return reply.status(429).send({ error: 'too_many', message: 'Too many failed attempts from this phone. Wait a few minutes.' });
+    }
+  };
+  app.addHook('onError', async (req, _reply, error) => {
+    if (!(error instanceof DeviceError) || !COUNTED_FAILURES.includes(error.code)) return;
+    const now = Date.now();
+    const entry = failures.get(peer(req));
+    if (!entry || entry.until <= now) failures.set(peer(req), { count: 1, until: now + FAILURE_WINDOW_MS });
+    else entry.count++;
+  });
+
+  // Routes for a paired phone put it and its user on the request.
+  const deviceSignedIn = async (req: FastifyRequest, reply: FastifyReply) => {
+    const token = bearer(req);
+    const found = token ? deviceForToken(db, token) : undefined;
+    if (!found) return reply.status(401).send({ error: 'signed_out', message: 'Connect to the Hub again.' });
+    Object.assign(req, found);
+  };
+  const current = (req: FastifyRequest) => req as DeviceRequest;
+
+  app.get('/v1/health', async () => ({ status: 'ok', hub: hubId }));
+
+  app.post<{ Body: { code: string; name: string; platform: string; publicKey: string } }>(
+    '/v1/devices/pair',
+    {
+      preHandler: notLimited,
+      schema: body({ code: text(64), name: text(64), platform: { type: 'string', enum: ['android'] }, publicKey: text(256) }),
+    },
+    async (req, reply) => {
+      const device = pairDevice(db, { ...req.body, name: cleanName(req.body.name) });
+      return reply.status(201).send({ device, hub: { id: hubId } });
+    },
+  );
+
+  app.post<{ Body: { deviceId: string } }>(
+    '/v1/devices/challenge',
+    { preHandler: notLimited, schema: body({ deviceId: text(64) }) },
+    async (req) => {
+      const { challenge, expiresAt } = createChallenge(db, req.body.deviceId);
+      return { challenge, expiresAt: new Date(expiresAt).toISOString() };
+    },
+  );
+
+  app.post<{ Body: { deviceId: string; challenge: string; signature: string } }>(
+    '/v1/devices/token',
+    { preHandler: notLimited, schema: body({ deviceId: text(64), challenge: text(64), signature: text(256) }) },
+    async (req) => {
+      const { token, expiresAt } = issueDeviceToken(db, hubId, req.body);
+      return { token, expiresAt: new Date(expiresAt).toISOString() };
+    },
+  );
+
+  app.get('/v1/devices/me', { preHandler: deviceSignedIn }, async (req) => ({ device: current(req).device, user: current(req).user }));
+
+  app.get('/v1/system', { preHandler: deviceSignedIn }, async () => systemInfo(db, backupDir, coreStatus(db, version, startedAt)));
+
+  app.get('/v1/activity', { preHandler: deviceSignedIn }, async (req, reply) => sendActivity(db, current(req).user, reply));
+
+  app.get('/v1/devices', { preHandler: deviceSignedIn }, async (req) => ({
+    devices: listDevices(db, current(req).user.id).map((device) => ({ ...device, current: device.id === current(req).device.id })),
+  }));
+
+  // Removes a phone; a phone that removes itself signs out of the Hub for good.
+  app.delete<{ Params: { id: string } }>('/v1/devices/:id', { preHandler: deviceSignedIn }, async (req, reply) => {
+    revokeDevice(db, current(req).user, req.params.id);
+    onDevicesChanged?.();
+    return reply.status(204).send();
+  });
+
+  app.get('/v1/approvals', { preHandler: deviceSignedIn }, async (req) => ({ devices: pendingApprovals(db, current(req).user.id) }));
+
+  app.post<{ Params: { id: string }; Body: { approve: boolean; signature: string } }>(
+    '/v1/approvals/:id',
+    { preHandler: [notLimited, deviceSignedIn], schema: body({ approve: { type: 'boolean' }, signature: text(256) }) },
+    async (req) => {
+      const device = decideApproval(db, hubId, current(req), { deviceId: req.params.id, ...req.body });
+      if (device.status !== 'active') onDevicesChanged?.();
+      return { device };
+    },
+  );
 
   return app;
 }

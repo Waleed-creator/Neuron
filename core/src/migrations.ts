@@ -66,4 +66,48 @@ export const migrations: Migration[] = [
       ALTER TABLE users ADD COLUMN recovery_confirmed INTEGER NOT NULL DEFAULT 1 CHECK (recovery_confirmed IN (0, 1));
     `,
   },
+  {
+    version: 5,
+    name: 'devices',
+    sql: `
+      -- Phones paired with this Hub. A device proves itself with its own P-256 key, which
+      -- never leaves the phone: only the public half is stored here.
+      CREATE TABLE devices (
+        id            TEXT PRIMARY KEY,
+        user_id       INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        name          TEXT NOT NULL,
+        platform      TEXT NOT NULL,
+        public_key    BLOB NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('pending', 'active', 'revoked', 'denied')),
+        created_at    INTEGER NOT NULL,
+        approved_by   TEXT,
+        last_seen_at  INTEGER,
+        ended_at      INTEGER
+      ) STRICT;
+      CREATE INDEX devices_user ON devices (user_id);
+
+      -- The one-time codes in the desktop's pairing QR. Only a hash is stored.
+      CREATE TABLE pairing_codes (
+        code_hash   TEXT PRIMARY KEY,
+        user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        expires_at  INTEGER NOT NULL,
+        used_at     INTEGER
+      ) STRICT;
+
+      -- What a device signs to get a token: random, short-lived, used once.
+      CREATE TABLE device_challenges (
+        challenge   TEXT PRIMARY KEY,
+        device_id   TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+        expires_at  INTEGER NOT NULL
+      ) STRICT;
+
+      -- A device's short-lived access tokens. Only a hash is stored.
+      CREATE TABLE device_tokens (
+        token_hash  TEXT PRIMARY KEY,
+        device_id   TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+        expires_at  INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX device_tokens_device ON device_tokens (device_id);
+    `,
+  },
 ];

@@ -8,10 +8,22 @@ import { outfile } from '../build.mjs';
 const running: ChildProcess[] = [];
 
 // Starts the bundled core the way systemd does, on a socket and a data folder of its own
-// (next to the socket), never the user's real data.
-export function startCore(socket: string): ChildProcess {
-  const core = spawn(process.execPath, [outfile], {
-    env: { ...process.env, NEURON_CORE_SOCKET: socket, NEURON_CORE_DATA: coreDataDir(socket) },
+// (next to the socket), never the user's real data. Phones: a free port on 127.0.0.1, and
+// no change to this computer's systemd settings (linger).
+// runtime: the Node that runs it; by default this one, or NEURON's own Electron binary
+// (electronBinary) the way the installed core runs.
+export function startCore(socket: string, env: NodeJS.ProcessEnv = {}, runtime = process.execPath): ChildProcess {
+  const core = spawn(runtime, [outfile], {
+    env: {
+      ...process.env,
+      NEURON_CORE_SOCKET: socket,
+      NEURON_CORE_DATA: coreDataDir(socket),
+      NEURON_HUB_PORT: '0',
+      NEURON_HUB_HOST: '127.0.0.1',
+      NEURON_CORE_LINGER: '0',
+      ...(runtime === process.execPath ? {} : { ELECTRON_RUN_AS_NODE: '1' }),
+      ...env,
+    },
     stdio: 'ignore',
   });
   running.push(core);
@@ -19,6 +31,10 @@ export function startCore(socket: string): ChildProcess {
 }
 
 export const coreDataDir = (socket: string) => path.join(path.dirname(socket), 'data');
+
+// NEURON's Electron binary, when it is installed (CI skips downloading it).
+export const electronBinary = path.join(__dirname, '../../node_modules/electron/dist/electron');
+export const hasElectron = process.platform === 'linux' && fs.existsSync(electronBinary);
 
 export function killCores(): void {
   for (const core of running.splice(0)) core.kill('SIGKILL');

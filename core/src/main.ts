@@ -1,9 +1,14 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import type { FastifyBaseLogger } from 'fastify';
 import { chooseBackupDir, restoreBackup, startBackupSchedule } from './backup';
-import { databasePath, localBackupDir, socketPath } from './config';
+import { databasePath, dataDir, localBackupDir, socketPath } from './config';
 import { openDatabase } from './db';
+import { networkNeeded } from './devices';
+import { createHubListener } from './hub-listener';
+import { HUB_PORT } from './network';
 import { buildServer } from './server';
 
 // Set from package.json when the core is bundled (core/build.mjs).
@@ -32,10 +37,26 @@ async function serve(): Promise<void> {
 
   // Opened only once this core owns the socket, so a second core never touches the data.
   const db = openDatabase(databasePath());
-  const app = buildServer({ version: NEURON_VERSION, db, backupDir: localBackupDir(), logger: { level: 'info' } });
+  const startedAt = Date.now();
+  // NEURON_HUB_PORT and NEURON_HUB_HOST (tests: port 0, 127.0.0.1) and NEURON_CORE_LINGER=0
+  // keep test cores off the real port and the real systemd settings.
+  const network = createHubListener({
+    db,
+    version: NEURON_VERSION,
+    startedAt,
+    backupDir: localBackupDir(),
+    tlsDir: path.join(dataDir(), 'tls'),
+    port: process.env.NEURON_HUB_PORT === undefined ? HUB_PORT : Number(process.env.NEURON_HUB_PORT),
+    host: process.env.NEURON_HUB_HOST,
+    logger: { level: 'info' },
+    onOpen: () => keepRunningAfterLogout(app.log),
+  });
+  const app = buildServer({ version: NEURON_VERSION, db, backupDir: localBackupDir(), logger: { level: 'info' }, startedAt, network });
   await app.listen({ path: socket });
   fs.chmodSync(socket, 0o600);
   const stopBackups = startBackupSchedule(db, localBackupDir(), app.log);
+  // Phones paired before this start can reach the Hub again.
+  if (networkNeeded(db)) network.open().catch((error: unknown) => app.log.error({ err: error }, 'could not listen for phones'));
 
   // SIGTERM (systemd stop, logout, shutdown): finish requests in flight, then exit.
   let stopping = false;
@@ -44,6 +65,7 @@ async function serve(): Promise<void> {
     stopping = true;
     app.log.info({ signal }, 'stopping');
     stopBackups();
+    await network.close();
     await app.close();
     db.close();
     fs.rmSync(socket, { force: true });
@@ -51,6 +73,17 @@ async function serve(): Promise<void> {
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
+}
+
+// Phones reach the Hub while nobody is logged in to this computer only if systemd keeps this
+// user's services running after logout (linger, decision 9). systemd lets a user turn it on
+// for themselves; it stays on.
+function keepRunningAfterLogout(log: FastifyBaseLogger): void {
+  if (process.platform !== 'linux' || process.env.NEURON_CORE_LINGER === '0') return;
+  execFile('loginctl', ['enable-linger'], (error) => {
+    if (error) log.warn({ err: error }, 'could not keep the core running after logout (loginctl enable-linger)');
+    else log.info('the core keeps running after logout (linger)');
+  });
 }
 
 // neuron-core restore <backup file>: replaces the database with a backup.

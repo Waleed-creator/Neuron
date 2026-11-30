@@ -62,8 +62,8 @@ export function checkPassword(password: string): void {
   }
 }
 
-const tokenHash = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
-const audit = (db: DatabaseSync, actor: string, action: string, detail?: string) =>
+export const tokenHash = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+export const audit = (db: DatabaseSync, actor: string, action: string, detail?: string) =>
   db.prepare('INSERT INTO audit_log (actor, action, detail) VALUES (?, ?, ?)').run(actor, action, detail ?? null);
 
 export const householdIsSetUp = (db: DatabaseSync) =>
@@ -189,6 +189,11 @@ const toUser = ({ id, username, name, role, recovery_confirmed }: UserRow): User
   role,
   recoveryKeyConfirmed: recovery_confirmed === 1,
 });
+
+export function userById(db: DatabaseSync, id: number): User | undefined {
+  const row = findUserById(db, id);
+  return row && toUser(row);
+}
 
 export async function login(
   db: DatabaseSync,

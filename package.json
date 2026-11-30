@@ -34,7 +34,8 @@
       "fpm": [
         "gnome-extension/neuron-desktop@neuron/=/usr/share/gnome-shell/extensions/neuron-desktop@neuron/",
         "core/systemd/=/usr/lib/systemd/user/",
-        "session/systemd/=/usr/lib/systemd/user/"
+        "session/systemd/=/usr/lib/systemd/user/",
+        "core/avahi/neuron.service=/etc/avahi/services/neuron.service"
       ]
     },
     "extraResources": [

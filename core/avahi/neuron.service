@@ -1,0 +1,13 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Lets NEURON's phone app find this Hub on the home network (mDNS, _neuron._tcp).
+     The phone still checks the Hub's key fingerprint from the pairing QR before it trusts it.
+     The port must match HUB_PORT in core/src/network.ts. -->
+<service-group>
+  <name replace-wildcards="yes">NEURON on %h</name>
+  <service>
+    <type>_neuron._tcp</type>
+    <port>7443</port>
+    <txt-record>v=1</txt-record>
+  </service>
+</service-group>

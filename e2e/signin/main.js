@@ -122,6 +122,20 @@ app.whenReady().then(async () => {
   await until('Household set up');
   const feed = await bodyText(), newer = feed.indexOf('Signed out other sessions'), older = feed.indexOf('Household set up');
   check(newer >= 0 && older > newer, 'Activity shows the audit log, newest first'); await shot('11-activity.png');
+  // Ctrl+K: find any node by typing; Enter opens it, Esc closes only the palette.
+  const esc = () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))");
+  const palette = () => js("!!document.querySelector('.pal')");
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300);
+  check(await js("!!document.activeElement?.closest('.pal') && document.querySelectorAll('.pal [role=option]').length === 6"), 'Ctrl+K opens the palette with every node, ready to type');
+  await wc.insertText('back'); await wait(200);
+  check(await js("[...document.querySelectorAll('.pal [role=option]')].map(e => e.textContent).join()") === 'System', 'typing "back" finds System by its keywords'); await shot('13-palette.png');
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"); await wait(500);
+  check(!(await palette()) && (await js("document.querySelector('.panel h2')?.textContent")) === 'System', 'Enter opens the System panel');
+  // A mouse click focuses the button; a script's click() does not, so focus it first.
+  await js("(b => { b.focus(); b.click() })(document.querySelector('.find'))"); await wait(300); await wc.insertText('zzz');
+  check(await until('Nothing matches'), 'the Search button opens it too, and a search with no match says so');
+  await esc(); await wait(400);
+  check(!(await palette()) && (await js("!!document.querySelector('.panel')")) && (await js("document.activeElement?.classList.contains('find')")), 'Esc closes only the palette and gives the keyboard back');
   await js("document.querySelector('.panel .x').click()"); await wait(400);
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
@@ -149,6 +163,11 @@ app.whenReady().then(async () => {
   const newKey = await js("document.querySelector('.rkey')?.textContent || ''");
   check(newKey && newKey !== key, 'the new key differs from the old one');
   await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'reset ends signed in');
+  // Idle CPU: 8 s without input and every loop of the home stands still.
+  const running = () => js("document.getAnimations().filter(a => a.playState === 'running').length");
+  check((await running()) > 0, 'the home moves while in use');
+  await wait(9000);
+  check((await running()) === 0 && (await js("document.documentElement.classList.contains('neuron-idle')")), 'after 8 s without input no animation runs on the home');
 
   core.kill('SIGKILL'); await wait(300); fs.rmSync(socket, { force: true });
   await open(); check(await until("NEURON's core is not answering", 20000), 'core down shows its screen'); await shot('6-down.png');

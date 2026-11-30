@@ -3,9 +3,11 @@ import {AnimatePresence,motion} from 'framer-motion'
 import {Icon,NeuronLogo,ease} from '../components/ui'
 import {User} from '../lib/core'
 import {HomeActions,Module,MODULES} from '../home/modules'
+import Palette from '../home/Palette'
 
 // NEURON's home: the robot logo as a hologram in the middle of the desktop. Clicking it
 // (or Space / Enter) opens the command ring; a node opens its panel over the home.
+// Ctrl+K (or the Search button) finds any node by typing.
 
 const RING_RADIUS=230
 // The hint under the core shows until the ring has been opened once.
@@ -80,16 +82,29 @@ function Panel({module,user,actions,close}:{module:Module;user:User;actions:Home
 export default function Home({user,actions}:{user:User;actions:HomeActions}){
   const [ring,setRing]=useState(false),[active,setActive]=useState<Module|null>(null)
   const [hint,setHint]=useState(()=>!localStorage.getItem(HINT_SEEN))
+  const [palette,setPalette]=useState(false)
   const coreRef=useRef<HTMLDivElement>(null)
   const focusCore=()=>coreRef.current?.querySelector<HTMLButtonElement>('.holo')?.focus()
   // Space works at once: the core has the keyboard when the home appears.
   useEffect(()=>{focusCore()},[])
+  // Esc in the palette gives the keyboard back to where it was.
+  const back=useRef<HTMLElement|null>(null),paletteOpen=useRef(false)
+  paletteOpen.current=palette
+  const openPalette=()=>{if(paletteOpen.current)return;back.current=document.activeElement as HTMLElement|null;setPalette(true)}
+  const closePalette=()=>{setPalette(false);if(back.current?.isConnected)back.current.focus();else focusCore()}
+  useEffect(()=>{
+    const onKey=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}}
+    addEventListener('keydown',onKey)
+    return()=>removeEventListener('keydown',onKey)
+  },[])
   const openRing=()=>{setActive(null);setRing(true);if(hint){localStorage.setItem(HINT_SEEN,'1');setHint(false)}}
   const closeRing=()=>{setRing(false);focusCore()}
   const choose=(m:Module)=>{setRing(false);if(m.run)m.run(actions);else setActive(m)}
   const closePanel=()=>{setActive(null);setRing(true)}
   return(<main className="home">
-    <header className="topbar"><span className="brand">NEURON</span><div className="who"><Clock/><span className="user"><Icon n="user" s={16}/>{user.name}</span></div></header>
+    <header className="topbar"><span className="brand">NEURON</span><div className="who">
+      <button className="find" onClick={openPalette} aria-keyshortcuts="Control+K"><Icon n="search" s={16}/>Search<kbd>Ctrl K</kbd></button>
+      <Clock/><span className="user"><Icon n="user" s={16}/>{user.name}</span></div></header>
     {/* A click on the empty home closes the ring. */}
     <div className="backdrop" onClick={()=>ring&&closeRing()}/>
     <div className="stage" ref={coreRef}>
@@ -98,4 +113,5 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
     </div>
     {hint&&!ring&&<p className="hint">Click the core or press Space</p>}
     <AnimatePresence>{active&&<Panel key={active.id} module={active} user={user} actions={actions} close={closePanel}/>}</AnimatePresence>
+    <AnimatePresence>{palette&&<Palette key="palette" modules={MODULES} close={closePalette} choose={m=>{setPalette(false);choose(m)}}/>}</AnimatePresence>
   </main>)}

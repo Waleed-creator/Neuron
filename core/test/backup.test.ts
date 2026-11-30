@@ -57,6 +57,9 @@ describe('backups', () => {
     expect(fs.readdirSync(backups)).toEqual([path.basename(file)]);
   });
 
+  // Nine backups, each written to disk before it counts (fsync): slow on Windows CI disks.
+  const NINE_BACKUPS_MS = 20_000;
+
   it('take their -wal and -shm files with them when they are pruned', async () => {
     const dir = tempDir();
     const db = track(openDatabase(path.join(dir, 'neuron.db')));
@@ -66,7 +69,7 @@ describe('backups', () => {
     for (const suffix of ['-wal', '-shm']) fs.writeFileSync(oldest + suffix, '');
     for (let day = 2; day <= KEEP_BACKUPS + 1; day++) await createBackup(db, backups, new Date(Date.UTC(2026, 10, day, 3)));
     expect(fs.readdirSync(backups).filter((name) => name.startsWith(path.basename(oldest)))).toEqual([]);
-  });
+  }, NINE_BACKUPS_MS);
 
   it(`keep only the newest ${KEEP_BACKUPS}`, async () => {
     const dir = tempDir();
@@ -77,7 +80,7 @@ describe('backups', () => {
     expect(kept).toHaveLength(KEEP_BACKUPS);
     expect(kept[0]).toBe('neuron-2026-11-09T03-00-00Z.db');
     expect(kept.at(-1)).toBe('neuron-2026-11-03T03-00-00Z.db');
-  });
+  }, NINE_BACKUPS_MS);
 
   it('are due when there is none or the newest is a day old', async () => {
     const dir = tempDir();

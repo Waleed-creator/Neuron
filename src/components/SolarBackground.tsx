@@ -1,16 +1,22 @@
 import {useEffect,useRef} from 'react'
 import {T} from '../tokens'
+// Small seeded random generator (mulberry32): the same seed gives the same numbers.
+function seeded(seed:number){return()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
 export const TechnicalGrid=()=><div className="tgrid"/>
 // Solar light + technical grid + circuit traces with travelling data packets.
 // The traces are drawn once into their own canvas; each frame redraws only the packets.
 export default function SolarBackground(){
   const baseRef=useRef<HTMLCanvasElement>(null),ref=useRef<HTMLCanvasElement>(null)
   useEffect(()=>{
-    const bc=baseRef.current!,b=bc.getContext('2d')!,cv=ref.current!,x=cv.getContext('2d')!,rm=matchMedia('(prefers-reduced-motion:reduce)').matches,G=48,R=Math.random
+    const bc=baseRef.current!,b=bc.getContext('2d')!,cv=ref.current!,x=cv.getContext('2d')!,rm=matchMedia('(prefers-reduced-motion:reduce)').matches,G=48
+    let R:()=>number
     type Tr={p:{x:number;y:number}[];c:number[];L:number}
     let W=0,H=0,D=1,trs:Tr[]=[],pk:{tr:number;d:number;v:number;c:string}[]=[],raf=0,last=0,fc=0,acc='#FF9F1C'
     const snap=(v:number)=>Math.round(v/G)*G
+    // The layout depends only on the screen size, so NEURON's picture (the wallpaper) and
+    // the live window always show the same circuits and the background never jumps.
     function build(){
+      R=seeded(W*7919+H)
       trs=[];const n=Math.max(8,Math.min(24,Math.floor(W*H/80000)))
       for(let i=0;i<n;i++){let x0=snap(R()*W),y0=snap(R()*H),hz=R()<.5;const p=[{x:x0,y:y0}],segs=3+Math.floor(R()*4)
         for(let s=0;s<segs;s++){const len=(2+Math.floor(R()*6))*G*(R()<.5?-1:1);if(hz)x0=Math.max(0,Math.min(snap(W),x0+len));else y0=Math.max(0,Math.min(snap(H),y0+len))

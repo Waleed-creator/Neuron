@@ -3,11 +3,13 @@ import {AnimatePresence,MotionConfig} from 'framer-motion'
 import SolarBackground from './components/SolarBackground'
 import Welcome from './screens/Welcome'
 import {Setup,SignIn,Recover,RecoveryKey,NewRecoveryKey,Settings} from './screens/Auth'
-import {Starting,CoreDown} from './screens/Status'
+import {Securing,CoreDown} from './screens/Status'
 import Dashboard from './screens/Dashboard'
 import {core,User} from './lib/core'
 import {S} from './types'
 
+// The start-up screen stays at least this long, so it never just flickers past.
+const MIN_LOADING_MS=800
 const SCENE:Record<S,string>={loading:'sun',down:'sun',welcome:'sun',setup:'auth',signin:'auth',recover:'auth',key:'auth',newkey:'auth',settings:'auth',dash:'dash'}
 
 export default function App(){
@@ -20,13 +22,19 @@ export default function App(){
   // computer's session is still valid.
   const load=async()=>{
     setS('loading')
+    const started=Date.now()
     const state=await core.state()
+    await new Promise(r=>setTimeout(r,Math.max(0,MIN_LOADING_MS-(Date.now()-started))))
     if(state.core==='down')return setS('down')
     if(!state.setUp)return setS('welcome')
     if(state.user)home(state.user)
     else{setUser(null);setS('signin')}
   }
-  useEffect(()=>{load()},[])
+  useEffect(()=>{
+    load()
+    // The start-up screen is in place: NEURON's window may now appear (main.js).
+    window.neuron?.ready()
+  },[])
 
   const scene=SCENE[s]
   useEffect(()=>{document.documentElement.dataset.scene=scene},[scene])
@@ -45,8 +53,9 @@ export default function App(){
 
   return(<MotionConfig reducedMotion="user">
     <SolarBackground/>
-    <AnimatePresence mode="wait">
-      {s==='loading'&&<Starting key="l"/>}
+    {/* initial={false}: the start-up screen is there from the first frame, like the picture behind it. */}
+    <AnimatePresence mode="wait" initial={false}>
+      {s==='loading'&&<Securing key="l"/>}
       {s==='down'&&<CoreDown key="x" retry={load}/>}
       {s==='welcome'&&<Welcome key="w" go={setS}/>}
       {s==='setup'&&<Setup key="r" go={setS} done={(u,k)=>showKey(u,k,false)}/>}

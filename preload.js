@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('neuron', {
   sceneChanged(scene) {
     ipcRenderer.send('neuron:scene', String(scene));
   },
+  // The first screen is in place: NEURON's window may appear.
+  ready() {
+    ipcRenderer.send('neuron:ready');
+  },
   // The NEURON core: household setup and sign in. The session token stays in the main
   // process; the page only gets the user and the answers.
   core: {

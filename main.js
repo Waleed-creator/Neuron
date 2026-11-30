@@ -16,6 +16,8 @@ const RUNTIME_DIR = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), 'neuro
 const VISIBILITY_FILE = 'visibility';
 const DATA_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'neuron');
 const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
+// NEURON's start-up screen, captured; on quit it becomes the wallpaper (see showBootPictureNextTime).
+const BOOT_PICTURE_FILE = path.join(DATA_DIR, 'boot-background.jpg');
 
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'neuron.log');
@@ -24,6 +26,10 @@ const LOG_MAX_BYTES = 1024 * 1024;
 // Pictures wait for a screen's entrance animations (about 2 s) to finish.
 const WALLPAPER_FIRST_DELAY_MS = 2500;
 const WALLPAPER_SCENE_DELAY_MS = 2500;
+// The window appears once its first screen is painted, or after this long at most.
+const WINDOW_SHOW_FALLBACK_MS = 3000;
+// The start-up screen is captured this long after the window appears.
+const BOOT_PICTURE_DELAY_MS = 400;
 const HANG_RELOAD_MS = 10000;
 const MAX_RENDERER_CRASHES = 3;
 const RENDERER_CRASH_WINDOW_MS = 60000;
@@ -34,6 +40,7 @@ let visibility = 'visible';
 let wallpaperTimer = null;
 let wallpaperDue = 0;
 let wallpaperPending = false; // a picture is due, but NEURON was not on screen to take it
+let scene = null; // the page's current screen (see preload sceneChanged)
 let hangTimer = null;
 let rendererCrashes = [];
 
@@ -112,6 +119,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     if (!allowQuit) log('stopping (quit requested by the system)');
     allowQuit = true;
+    showBootPictureNextTime();
   });
 
   app.on('window-all-closed', () => {
@@ -122,7 +130,10 @@ if (!app.requestSingleInstanceLock()) {
     log(`child process gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`);
   });
 
-  ipcMain.on('neuron:scene', () => scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS));
+  ipcMain.on('neuron:scene', (_event, name) => {
+    scene = String(name);
+    scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+  });
 }
 
 // ---- window ------------------------------------------------------------------
@@ -181,11 +192,28 @@ function createWindow() {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   if (isDesktopMode) {
-    mainWindow.once('ready-to-show', () => {
+    // Shown once the first frame is painted AND the page says its start-up screen is in
+    // place, so it never appears blank or half drawn over the picture behind it.
+    let painted = false;
+    let pageReady = false;
+    let shown = false;
+    const show = () => {
+      if (shown || mainWindow.isDestroyed()) return;
+      shown = true;
       fitToScreen();
       mainWindow.show();
       scheduleWallpaper(WALLPAPER_FIRST_DELAY_MS);
+      setTimeout(saveBootPicture, BOOT_PICTURE_DELAY_MS);
+    };
+    mainWindow.once('ready-to-show', () => {
+      painted = true;
+      if (pageReady) show();
     });
+    ipcMain.once('neuron:ready', () => {
+      pageReady = true;
+      if (painted) show();
+    });
+    setTimeout(show, WINDOW_SHOW_FALLBACK_MS);
     // No close button and no Alt+F4: NEURON stays until the extension is disabled.
     mainWindow.on('close', (event) => {
       if (!allowQuit) event.preventDefault();
@@ -273,8 +301,15 @@ function scheduleWallpaper(delayMs) {
   }, wallpaperDue - Date.now());
 }
 
+// Written under a temporary name and renamed: GNOME never sees half a picture.
+function writeFileAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, data);
+  fs.renameSync(`${file}.tmp`, file);
+}
+
 async function saveWallpaper() {
-  if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || allowQuit) return;
   if (visibility !== 'visible') {
     wallpaperPending = true; // taken once NEURON is back on screen
     return;
@@ -287,14 +322,37 @@ async function saveWallpaper() {
       wallpaperPending = true;
       return;
     }
-    if (image.isEmpty()) return;
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const temporary = `${WALLPAPER_FILE}.tmp`;
-    fs.writeFileSync(temporary, image.toJPEG(90));
-    fs.renameSync(temporary, WALLPAPER_FILE); // atomic: GNOME never sees half a picture
+    if (image.isEmpty() || allowQuit) return;
+    writeFileAtomic(WALLPAPER_FILE, image.toJPEG(90));
     wallpaperPending = false;
   } catch (error) {
     log('could not save wallpaper:', error.message);
+  }
+}
+
+// The start-up screen becomes the boot picture, taken while it is on screen.
+async function saveBootPicture() {
+  if (!mainWindow || mainWindow.isDestroyed() || scene !== 'loading') return;
+  try {
+    const image = await mainWindow.webContents.capturePage();
+    // Moved on meanwhile: the capture may hold the next screen, so keep the old picture.
+    if (image.isEmpty() || scene !== 'loading') return;
+    writeFileAtomic(BOOT_PICTURE_FILE, image.toJPEG(90));
+  } catch (error) {
+    log('could not save the boot picture:', error.message);
+  }
+}
+
+// On quit (logout, shutdown) the boot picture becomes the wallpaper: the next login, and
+// the time before NEURON's window appears, show the start-up screen instead of the last
+// screen of this session. During the session the wallpaper is NEURON's live picture.
+function showBootPictureNextTime() {
+  if (!isDesktopMode || !fs.existsSync(BOOT_PICTURE_FILE)) return;
+  clearTimeout(wallpaperTimer);
+  try {
+    writeFileAtomic(WALLPAPER_FILE, fs.readFileSync(BOOT_PICTURE_FILE));
+  } catch (error) {
+    log('could not restore the boot picture:', error.message);
   }
 }
 

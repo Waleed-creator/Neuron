@@ -29,7 +29,8 @@ app.whenReady().then(async () => {
   const wc = win.webContents;
   const js = (code) => wc.executeJavaScript(code);
   const bodyText = () => js('document.body.innerText');
-  const until = async (text, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await bodyText()).includes(text)) return true; await wait(150); } return false; };
+  // Case does not matter: some labels are upper case through CSS, which innerText follows.
+  const until = async (text, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await bodyText()).toLowerCase().includes(text.toLowerCase())) return true; await wait(150); } return false; };
   // Waits up to 3 s for the button: after a request its label comes back with an animation.
   const click = async (text) => {
     const end = Date.now() + 3000;
@@ -44,7 +45,15 @@ app.whenReady().then(async () => {
   const open = async () => { await win.loadFile(path.join(repo, 'renderer-dist/index.html')); };
 
   await open();
+  const opened = Date.now();
+  check(await until('Securing your session'), 'start shows "Securing your session" first');
+  const circuits = () => js("document.querySelector('canvas.cosmos').toDataURL()");
+  const firstCircuits = await circuits();
   check(await until('Get Started'), 'first run shows Welcome');
+  check(Date.now() - opened >= 800, `the start-up screen stays at least 0.8 s (${Date.now() - opened} ms)`);
+  await open(); await until('Securing your session');
+  check((await circuits()) === firstCircuits, 'the background circuits are the same at every start');
+  await until('Get Started');
   await click('Get Started →'); check(await until('Set up NEURON'), 'Get Started opens setup'); await shot('1-setup.png');
 
   await click('Create owner account'); await wait(300);

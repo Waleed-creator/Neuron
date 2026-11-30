@@ -4,13 +4,14 @@ import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
 
 export const ease=[.2,.8,.2,1] as const
 export const stagger:Variants={hidden:{},show:{transition:{staggerChildren:.07,delayChildren:.2}}}
-export const rise:Variants={hidden:{opacity:0,y:20,filter:'blur(8px)'},show:{opacity:1,y:0,filter:'blur(0px)',transition:{duration:.7,ease}}}
+// Opacity and a small move only: blur is costly on the GPU and made screen changes stutter.
+export const rise:Variants={hidden:{opacity:0,y:10},show:{opacity:1,y:0,transition:{duration:.4,ease}}}
 
 export const Screen=({children,cls=''}:{children:ReactNode;cls?:string})=>(
   <motion.main className={'screen '+cls}
-    initial={{opacity:0,y:28,scale:.97,filter:'blur(14px)'}}
-    animate={{opacity:1,y:0,scale:1,filter:'blur(0px)',transition:{duration:.7,ease}}}
-    exit={{opacity:0,y:-18,scale:1.03,filter:'blur(14px)',transition:{duration:.4}}}>{children}</motion.main>)
+    initial={{opacity:0,y:8}}
+    animate={{opacity:1,y:0,transition:{duration:.35,ease}}}
+    exit={{opacity:0,transition:{duration:.25}}}>{children}</motion.main>)
 export const Stack=({children,className=''}:{children:ReactNode;className?:string})=>(
   <motion.div className={className} variants={stagger} initial="hidden" animate="show">{children}</motion.div>)
 export const Rise=(p:HTMLMotionProps<'div'>)=><motion.div variants={rise} {...p}/>

@@ -41,6 +41,14 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 .mono{font-family:var(--m)}
 /* welcome */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center}
+/* Start-up screen: the logo inside a slowly turning ring. Only a transform turns, which is
+   cheap for the GPU; with reduced motion the ring stands still. */
+.bootlogo{position:relative;display:grid;place-items:center;width:148px;height:148px}
+.bootlogo::before,.bootlogo::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
+.bootlogo::before{border-color:var(--ln)}
+.bootlogo::after{border-top-color:var(--acc);border-right-color:color-mix(in srgb,var(--acc) 35%,transparent);animation:spin 1.6s linear infinite}
+@media (prefers-reduced-motion:reduce){.bootlogo::after{animation:none}}
+.boottext{margin-top:22px;font:500 13px var(--m);letter-spacing:.14em;color:var(--mu);text-transform:uppercase}
 .lead{font-family:var(--d);font-weight:600;font-size:clamp(40px,6.2vw,76px);line-height:1.02;letter-spacing:-.035em;margin-top:22px}
 .grad{background:linear-gradient(95deg,#F59E0B 0%,#EA5A24 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 /* auth */
@@ -99,7 +107,7 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
 
 /* ── SCENES: every screen gets its own light + accent ── */
-.sc{position:fixed;inset:0;z-index:0;opacity:0;transition:opacity 1s ease;pointer-events:none}
+.sc{position:fixed;inset:0;z-index:0;opacity:0;transition:opacity .5s ease;pointer-events:none}
 html[data-scene=sun] .sc-sun,html[data-scene=auth] .sc-auth,html[data-scene=dash] .sc-dash{opacity:1}
 .sc-sun{background:radial-gradient(1000px 680px at 86% -12%,rgba(245,184,46,.30),transparent 62%),radial-gradient(640px 480px at 8% 108%,rgba(255,159,28,.10),transparent 65%)}
 .sc-auth{background:radial-gradient(800px 600px at 8% 10%,rgba(184,243,255,.55),transparent 62%),radial-gradient(700px 520px at 100% 100%,rgba(245,184,46,.14),transparent 62%)}

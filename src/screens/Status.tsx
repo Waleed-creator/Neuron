@@ -1,9 +1,10 @@
 import {Screen,NeuronLogo,Btn} from '../components/ui'
-// While NEURON waits for its core, and when the core does not answer.
-export function Starting(){
-  return(<Screen><div className="welcome">
-    <NeuronLogo size={96}/>
-    <p className="sub">Starting NEURON…</p>
+// While NEURON checks with its core who is signed in. It is also the picture GNOME shows
+// at the next login (main.js), so a new session never starts on an old screen.
+export function Securing(){
+  return(<Screen><div className="welcome" role="status" aria-live="polite">
+    <div className="bootlogo"><NeuronLogo size={88}/></div>
+    <p className="boottext">Securing your session…</p>
   </div></Screen>)}
 
 export function CoreDown({retry}:{retry:()=>void}){

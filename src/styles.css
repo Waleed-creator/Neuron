@@ -111,11 +111,11 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 .holo .r1{opacity:.45;animation:spin 60s linear infinite}
 .holo .r2{opacity:.6;stroke-width:1.5;animation:spin 90s linear infinite reverse}
 .holo .r3{stroke:var(--amber);stroke-width:2.5;stroke-linecap:round;opacity:.75;animation:spin 24s linear infinite}
-.holo .r4{opacity:.18}
+.holo .r4{opacity:.18;transition:opacity .3s,stroke-width .3s}
 .holo.open .rings{opacity:1}
 .holo .scan{position:absolute;inset:10%;border-radius:50%;overflow:hidden;pointer-events:none}
 .holo .scan::after{content:"";position:absolute;left:0;right:0;top:-24%;height:24%;background:linear-gradient(180deg,transparent,rgba(94,230,245,.14),transparent);animation:scan 5s ease-in-out infinite}
-.holo .logo{position:relative;filter:drop-shadow(0 0 14px rgba(94,230,245,.45))}
+.holo .logo{position:relative;filter:drop-shadow(0 0 14px rgba(94,230,245,.45));transition:filter .3s}
 @keyframes breathe{50%{opacity:.6;transform:scale(.95)}}
 @keyframes scan{to{transform:translateY(520%)}}
 /* Idle or covered: every loop of the home stands still. */

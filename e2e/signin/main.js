@@ -130,6 +130,13 @@ app.whenReady().then(async () => {
   check(await js("document.activeElement?.classList.contains('ring') && getComputedStyle(document.activeElement).outlineStyle === 'none' && !document.querySelector('.ring .node:focus')"), 'opened with the mouse, no node is lit'); await shot('9-ring.png');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"); await wait(100);
   check(await js("document.activeElement === document.querySelector('.ring .node')"), 'an arrow key then moves onto the first node');
+  // A NEURON that was hidden for a while (another window over it) still animates the ring
+  // open: the page's clock must stay the browser's, or the nodes pop in at once.
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
+  wc.send('neuron:visibility', 'hidden'); await wait(1500); wc.send('neuron:visibility', 'visible'); await wait(300);
+  await js("window.__fade = []; (function sample() { const n = document.querySelector('.ring .node'); if (n) window.__fade.push(+getComputedStyle(n).opacity); if (window.__fade.length < 150) setTimeout(sample, 4); })()");
+  await clickCore(); await wait(800);
+  check(await js("window.__fade.some((o) => o > 0.05 && o < 0.95)"), 'after NEURON was hidden, the ring still opens with its animation (nodes do not pop in)');
   await ringNode('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
   await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);

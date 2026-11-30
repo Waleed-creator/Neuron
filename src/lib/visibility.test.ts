@@ -20,7 +20,7 @@ function fakeBrowser(){
   }
 }
 
-describe('visibility clock',()=>{
+describe('visibility',()=>{
   let browser:ReturnType<typeof fakeBrowser>
   beforeEach(async()=>{
     vi.resetModules()
@@ -29,21 +29,20 @@ describe('visibility clock',()=>{
   })
   afterEach(()=>vi.unstubAllGlobals())
 
-  it('stops time while NEURON is hidden, so animations resume where they stopped',()=>{
-    const times:number[]=[]
-    const loop=(t:number)=>{times.push(t);window.requestAnimationFrame(loop)}
-    window.requestAnimationFrame(loop)
-    browser.frame(40);browser.frame(40)
-    const beforeHide=performance.now()
-
+  it('runs no frame while NEURON is hidden, then resumes on the browser\'s own clock',()=>{
+    const callback=vi.fn()
+    window.requestAnimationFrame(callback)
     browser.setVisibility('hidden')
     browser.frame(5000)
-    expect(performance.now()).toBe(beforeHide)
+    expect(callback).not.toHaveBeenCalled()
 
+    // performance.now() stays the browser's: Web Animations share that clock, and a page
+    // clock that stopped while hidden made them skip straight to their end.
+    const shownAt=performance.now()
     browser.setVisibility('visible')
     browser.frame(40)
-    const gaps=times.slice(1).map((t,i)=>t-times[i])
-    expect(Math.max(...gaps)).toBeLessThanOrEqual(40)
+    expect(callback).toHaveBeenCalledTimes(1)
+    expect(callback.mock.calls[0][0]).toBe(shownAt+40)
   })
 
   it('runs script animation at most about 30 frames a second',()=>{

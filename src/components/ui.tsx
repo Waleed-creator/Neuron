@@ -1,5 +1,4 @@
 import {useState,ReactNode} from 'react'
-import {T} from '../tokens'
 import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
 
 export const ease=[.2,.8,.2,1] as const
@@ -18,28 +17,31 @@ export const Rise=(p:HTMLMotionProps<'div'>)=><motion.div variants={rise} {...p}
 
 /* ───────── Icons ───────── */
 const P:Record<string,string>={
-  home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',chat:'M4 5h16v11H9l-5 4z',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',gear:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   power:'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   eyeoff:'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8M6.6 6.7C3.7 8.6 2 12 2 12s4 6 10 6c1.5 0 2.8-.4 4-.9',
-  search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',phone:'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2'}
+  search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  close:'M6 6l12 12M18 6L6 18',key:'M14.5 9.5a4 4 0 1 0-1.7 3.3L19 19M16.5 16.5l2-2M18 18l1.5-1.5'}
 export const Icon=({n,s=20}:{n:string;s?:number})=>(
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]}/></svg>)
 
-/* ───────── NEURON logo: the robot from the app icon, redrawn as clean vector ───────── */
+/* ───────── NEURON logo: the robot from the app icon, drawn as a hologram ───────── */
+// Lines in the hologram colour (CSS `color` of .logo), a faint glass face, a lit visor with
+// dark eyes: the same robot as the app icon, made for the dark theme.
+const VOID='#070B12'
 export function NeuronLogo({size=120}:{size?:number}){
-  const ink=T.graphite
   return(
   <svg className="logo" width={size} height={size*.8} viewBox="0 0 130 104" fill="none" role="img" aria-label="NEURON">
-    <g stroke={ink} strokeWidth="4" strokeLinecap="round"><path d="M47 22V12M83 22V12"/></g>
-    <circle cx="47" cy="8.5" r="5" fill="#fff" stroke={ink} strokeWidth="3"/>
-    <circle cx="83" cy="8.5" r="5" fill="#fff" stroke={ink} strokeWidth="3"/>
-    <rect x="5" y="46" width="22" height="26" rx="11" fill="#fff" stroke={ink} strokeWidth="5"/>
-    <rect x="103" y="46" width="22" height="26" rx="11" fill="#fff" stroke={ink} strokeWidth="5"/>
-    <rect x="17" y="21" width="96" height="78" rx="39" fill="#fff" stroke={ink} strokeWidth="6"/>
-    <rect x="33" y="40" width="64" height="38" rx="19" fill={ink}/>
-    <circle cx="53" cy="54" r="5" fill="#fff"/><circle cx="77" cy="54" r="5" fill="#fff"/>
-    <g stroke="#fff" strokeWidth="2.6" strokeLinecap="round"><path d="M55 73v-4M59.4 73v-7M63.8 73v-10M68.2 73v-6M72.6 73v-8M77 73v-4"/></g>
+    <g stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M47 22V12M83 22V12"/></g>
+    <circle cx="47" cy="8.5" r="5" fill="currentColor" fillOpacity=".15" stroke="currentColor" strokeWidth="3"/>
+    <circle cx="83" cy="8.5" r="5" fill="currentColor" fillOpacity=".15" stroke="currentColor" strokeWidth="3"/>
+    <rect x="5" y="46" width="22" height="26" rx="11" fill="currentColor" fillOpacity=".1" stroke="currentColor" strokeWidth="5"/>
+    <rect x="103" y="46" width="22" height="26" rx="11" fill="currentColor" fillOpacity=".1" stroke="currentColor" strokeWidth="5"/>
+    <rect x="17" y="21" width="96" height="78" rx="39" fill="currentColor" fillOpacity=".08" stroke="currentColor" strokeWidth="6"/>
+    <rect x="33" y="40" width="64" height="38" rx="19" fill="currentColor"/>
+    <circle cx="53" cy="54" r="5" fill={VOID}/><circle cx="77" cy="54" r="5" fill={VOID}/>
+    <g stroke={VOID} strokeWidth="2.6" strokeLinecap="round"><path d="M55 73v-4M59.4 73v-7M63.8 73v-10M68.2 73v-6M72.6 73v-8M77 73v-4"/></g>
   </svg>)}
 export const Logo=NeuronLogo
 
@@ -77,14 +79,14 @@ export function Field({label,value,onChange,type='text',error,auto}:{label:strin
 
 export const score=(v:string)=>[v.length>=10,/\d/.test(v),/[^\w\s]/.test(v),/[a-z]/.test(v)&&/[A-Z]/.test(v)].filter(Boolean).length
 export function Strength({v}:{v:string}){
-  const s=score(v),col=['#DB4455','#DB4455','#E5A000','#202735','#159B69'][s]
-  return <div className="str">{[0,1,2,3].map(i=><motion.i key={i} animate={{background:i<s?col:'rgba(130,170,255,.14)',boxShadow:i<s?`0 0 8px ${col}66`:'0 0 0 rgba(0,0,0,0)'}}/>)}<span style={{color:col}}>{['','Weak','Fair','Good','Strong'][s]}</span></div>}
+  const s=score(v),col=['#F87171','#F87171','#FBBF24','#38D5F0','#34D399'][s]
+  return <div className="str">{[0,1,2,3].map(i=><motion.i key={i} animate={{background:i<s?col:'rgba(140,175,220,.14)',boxShadow:i<s?`0 0 8px ${col}66`:'0 0 0 rgba(0,0,0,0)'}}/>)}<span style={{color:col}}>{['','Weak','Fair','Good','Strong'][s]}</span></div>}
 
 export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;children:ReactNode;error?:string}){
   return(<motion.div variants={rise}>
     <div className="chk" role="checkbox" aria-checked={on} tabIndex={0} onClick={()=>set(!on)} onKeyDown={e=>(e.key===' '||e.key==='Enter')&&(e.preventDefault(),set(!on))}>
-      <motion.span className="box" animate={{background:on?'#151B28':'rgba(0,0,0,0)',borderColor:on?'#151B28':'#667085',boxShadow:on?'0 0 12px rgba(255,159,28,.5)':'0 0 0 rgba(0,0,0,0)'}}>
-        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0}} transition={{duration:.25}}/></svg>
+      <motion.span className="box" animate={{background:on?'#38D5F0':'rgba(0,0,0,0)',borderColor:on?'#38D5F0':'#8C9AB0',boxShadow:on?'0 0 12px rgba(56,213,240,.5)':'0 0 0 rgba(0,0,0,0)'}}>
+        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke="#04121A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0}} transition={{duration:.25}}/></svg>
       </motion.span><span>{children}</span></div>
     <AnimatePresence>{error&&<motion.p className="ferr" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}>{error}</motion.p>}</AnimatePresence>
   </motion.div>)}

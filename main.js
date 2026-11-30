@@ -130,6 +130,7 @@ if (!app.requestSingleInstanceLock()) {
     log(`child process gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`);
   });
 
+  ipcMain.on('neuron:lock', () => openDetached('loginctl', ['lock-session']));
   ipcMain.on('neuron:scene', (_event, name) => {
     scene = String(name);
     scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
@@ -160,7 +161,7 @@ function createWindow() {
     skipTaskbar: true,
     hasShadow: false,
     show: false,
-    backgroundColor: '#FFFEF8',
+    backgroundColor: '#070B12',
   };
 
   // Development / app-menu launch: same borderless full-screen look, but it can
@@ -169,7 +170,7 @@ function createWindow() {
     ...screenBounds(),
     frame: false,
     hasShadow: false,
-    backgroundColor: '#FFFEF8',
+    backgroundColor: '#070B12',
   };
 
   mainWindow = new BrowserWindow({

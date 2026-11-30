@@ -41,6 +41,8 @@ app.whenReady().then(async () => {
     return false;
   };
   const fill = async (label, value) => { const ok = await js(`(() => { const l = [...document.querySelectorAll('.field label')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return false; l.parentElement.querySelector('input').focus(); return true; })()`); if (ok) { wc.insertText(value); await wait(80); } return ok; };
+  const onHome = async (ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js("!!document.querySelector('.home .holo')")) return true; await wait(150); } return false; };
+  const ringNode = async (label) => { if (!(await js("!!document.querySelector('.ring')"))) await js("document.querySelector('.holo').click()"); await wait(450); return click(label); };
   const shot = async (name) => { await wait(1200); fs.writeFileSync(path.join(work, 'shots', name), (await wc.capturePage()).toPNG()); };
   const open = async () => { await win.loadFile(path.join(repo, 'renderer-dist/index.html')); };
 
@@ -68,7 +70,7 @@ app.whenReady().then(async () => {
   await open();
   check(await until('Make a new recovery key') && (await bodyText()).includes('was not saved'), 'a key never marked saved asks for a new one at start');
   await shot('7-unsaved.png');
-  await click('Not now'); check(await until('Ask NEURON'), '"Not now" goes on to the dashboard');
+  await click('Not now'); check(await onHome(), '"Not now" goes on to the home');
   await open(); check(await until('Make a new recovery key'), 'and it asks again at the next start');
   await fill('Password', 'not the password'); await click('Make a new key');
   check(await until('Wrong password.'), 'a new key needs the right password');
@@ -80,18 +82,26 @@ app.whenReady().then(async () => {
   await click('Continue'); await wait(300);
   check((await bodyText()).includes('Save the key first'), 'Continue is refused until the key is marked saved');
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
-  check(await until('Waleed'), 'saving the key ends on the dashboard with the name'); await shot('3-dash.png');
-  await open(); check(await until('Ask NEURON') && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the dashboard');
+  check(await onHome() && (await bodyText()).includes('Waleed'), 'saving the key ends on the home with the name'); await shot('3-home.png');
+  await open(); check(await onHome() && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home');
 
-  // Settings: a new key at any time.
-  await js("document.querySelector('button[title=\"Settings\"]').click()");
-  check(await until('Your account on this computer.') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
-  await click('Make a new recovery key'); check(await until('will stop working'), 'Settings can make a new key');
+  // The home: the core opens the ring, a node opens its panel, Esc goes back.
+  check(await js("document.activeElement?.classList.contains('holo')"), 'the core has the keyboard when the home appears');
+  await js("document.activeElement.click()"); await wait(450);
+  check(await js("document.querySelectorAll('.ring .node').length") === 4, 'the core opens the ring with its 4 nodes');
+  check(await js("document.activeElement?.classList.contains('node')"), 'the ring puts the keyboard on its first node'); await shot('9-ring.png');
+  await ringNode('Settings');
+  check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
+  await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
+  check(!(await js("!!document.querySelector('.panel')")) && (await js("!!document.querySelector('.ring')")), 'Esc closes the panel and shows the ring again');
+  // Security: a new key at any time.
+  await ringNode('Security'); await until('Recovery key');
+  await click('Make a new recovery key'); check(await until('will stop working'), 'Security can make a new key');
   await fill('Password', 'correct horse 1!'); await click('Make a new key'); await until('Your new recovery key');
   const settingsKey = await js("document.querySelector('.rkey')?.textContent || ''");
-  check(settingsKey && settingsKey !== key, 'Settings made a different key');
+  check(settingsKey && settingsKey !== key, 'Security made a different key');
   key = settingsKey;
-  await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await until('Ask NEURON'), 'and returns to the dashboard');
+  await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'and returns to the home');
 
   const mode = fs.statSync(sessionFile).mode & 0o777;
   check(mode === 0o600, `session file is private (${mode.toString(8)})`);
@@ -99,28 +109,28 @@ app.whenReady().then(async () => {
   const pageSees = await js('JSON.stringify({ls: {...localStorage}, keys: Object.keys(window.neuron), core: Object.keys(window.neuron.core)})');
   check(!pageSees.includes(token), `the page never sees the token: ${pageSees}`);
 
-  await open(); check(await until('Waleed') && !(await bodyText()).includes('Sign in'), 'reopening goes straight to the dashboard');
+  await open(); check(await onHome() && !(await bodyText()).includes('Sign in'), 'reopening goes straight to the home');
 
-  await js("document.querySelector('button[title=\"Sign out\"]').click()");
+  await ringNode('Sign out');
   check(await until('Forgot password?'), 'sign out shows sign in'); check(!fs.existsSync(sessionFile), 'sign out deletes the session file');
   await open(); check(await until('Forgot password?'), 'after sign out, reopening asks to sign in');
 
   await fill('Username', 'waleed'); await fill('Password', 'wrong password');
   await click('Sign in'); check(await until('Wrong username or password.'), 'wrong password is refused with a message'); await shot('4-wrong.png');
   await fill('Password', 'correct horse 1!'); await click('Sign in');
-  check(await until('Waleed') && (await bodyText()).includes('Ask NEURON'), 'right password signs in');
+  check(await onHome(), 'right password signs in');
 
-  await js("document.querySelector('button[title=\"Sign out\"]').click()"); await until('Forgot password?');
+  await ringNode('Sign out'); await until('Forgot password?');
   await click('Forgot password?'); check(await until('Reset your password'), 'forgot password opens reset');
   await fill('Username', 'waleed'); await fill('Recovery key', key.toLowerCase().replace(/-/g, ' ')); await fill('New password', 'a brand new pass 2'); await fill('Confirm new password', 'a brand new pass 2');
   await click('Reset password'); check(await until('Your new recovery key'), 'reset with the key shows a new key'); await shot('5-newkey.png');
   const newKey = await js("document.querySelector('.rkey')?.textContent || ''");
   check(newKey && newKey !== key, 'the new key differs from the old one');
-  await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await until('Ask NEURON'), 'reset ends signed in');
+  await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'reset ends signed in');
 
   core.kill('SIGKILL'); await wait(300); fs.rmSync(socket, { force: true });
   await open(); check(await until("NEURON's core is not answering", 20000), 'core down shows its screen'); await shot('6-down.png');
-  startCore(); await click('Try again'); check(await until('Ask NEURON', 20000), 'Try again finds the core and the saved session');
+  startCore(); await click('Try again'); check(await onHome(20000), 'Try again finds the core and the saved session');
 
   core.kill('SIGTERM');
   console.log(`\nscreenshots: ${path.join(work, 'shots')}`);

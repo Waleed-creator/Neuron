@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('neuron', {
   ready() {
     ipcRenderer.send('neuron:ready');
   },
+  // Locks the screen (GNOME's lock screen).
+  lockScreen() {
+    ipcRenderer.send('neuron:lock');
+  },
   // The NEURON core: household setup and sign in. The session token stays in the main
   // process; the page only gets the user and the answers.
   core: {

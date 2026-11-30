@@ -1,5 +1,4 @@
 import {useEffect,useRef} from 'react'
-import {T} from '../tokens'
 // Small seeded random generator (mulberry32): the same seed gives the same numbers.
 function seeded(seed:number){return()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
 export const TechnicalGrid=()=><div className="tgrid"/>
@@ -11,7 +10,7 @@ export default function SolarBackground(){
     const bc=baseRef.current!,b=bc.getContext('2d')!,cv=ref.current!,x=cv.getContext('2d')!,rm=matchMedia('(prefers-reduced-motion:reduce)').matches,G=48
     let R:()=>number
     type Tr={p:{x:number;y:number}[];c:number[];L:number}
-    let W=0,H=0,D=1,trs:Tr[]=[],pk:{tr:number;d:number;v:number;c:string}[]=[],raf=0,last=0,fc=0,acc='#FF9F1C'
+    let W=0,H=0,D=1,trs:Tr[]=[],pk:{tr:number;d:number;v:number;c:string}[]=[],raf=0,last=0
     const snap=(v:number)=>Math.round(v/G)*G
     // The layout depends only on the screen size, so NEURON's picture (the wallpaper) and
     // the live window always show the same circuits and the background never jumps.
@@ -24,11 +23,11 @@ export default function SolarBackground(){
         if(p.length<2)continue
         const c=[0];for(let k=1;k<p.length;k++)c.push(c[k-1]+Math.abs(p[k].x-p[k-1].x)+Math.abs(p[k].y-p[k-1].y))
         trs.push({p,c,L:c[c.length-1]})}
-      pk=[];trs.forEach((t,i)=>{for(let k=0;k<(R()<.5?2:1);k++)pk.push({tr:i,d:R()*t.L,v:50+R()*90,c:R()<.7?T.cyan:'acc'})})
+      pk=[];trs.forEach((t,i)=>{for(let k=0;k<(R()<.5?2:1);k++)pk.push({tr:i,d:R()*t.L,v:50+R()*90,c:R()<.7?'#38D5F0':'#FFB547'})})
       b.clearRect(0,0,W,H)
-      for(const t of trs){b.strokeStyle='rgba(32,39,53,.15)';b.lineWidth=1;b.beginPath();t.p.forEach((q,k)=>k?b.lineTo(q.x,q.y):b.moveTo(q.x,q.y));b.stroke()
-        t.p.forEach((q,k)=>{b.beginPath();b.arc(q.x,q.y,3,0,6.283);b.fillStyle=T.solar;b.fill();b.strokeStyle='rgba(32,39,53,.32)';b.stroke()
-          if(k===t.p.length-1){b.strokeStyle='rgba(27,34,48,.4)';b.strokeRect(q.x-4,q.y-4,8,8)}})}}
+      for(const t of trs){b.strokeStyle='rgba(120,170,230,.14)';b.lineWidth=1;b.beginPath();t.p.forEach((q,k)=>k?b.lineTo(q.x,q.y):b.moveTo(q.x,q.y));b.stroke()
+        t.p.forEach((q,k)=>{b.beginPath();b.arc(q.x,q.y,3,0,6.283);b.fillStyle='#070B12';b.fill();b.strokeStyle='rgba(120,170,230,.32)';b.stroke()
+          if(k===t.p.length-1){b.strokeStyle='rgba(120,170,230,.4)';b.strokeRect(q.x-4,q.y-4,8,8)}})}}
     function size(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight
       for(const c of [bc,cv]){c.width=W*D;c.height=H*D}
       b.setTransform(D,0,0,D,0,0);x.setTransform(D,0,0,D,0,0);build();if(rm)fr(0)}
@@ -43,13 +42,13 @@ export default function SolarBackground(){
     for(const n of INPUT)addEventListener(n,wake,{passive:true})
     // Frame rate is capped for the whole page in lib/visibility.ts; motion here is time-based (dt).
     function fr(t:number){
-      const dt=Math.min(40,t-last||16)/1000;last=t;if(fc++%30===0)acc=(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||acc)
+      const dt=Math.min(40,t-last||16)/1000;last=t
       const idle=performance.now()-lastInput>IDLE_MS
       speed+=((idle?0:1)-speed)*Math.min(1,dt*2.5)
       x.clearRect(0,0,W,H)
       for(const p of pk){const tr=trs[p.tr];if(!rm)p.d=(p.d+p.v*dt*speed)%tr.L
-        x.lineCap='round';for(let k=0;k<9;k++){const a=pos(tr,Math.max(0,p.d-(k+1)*5)),q=pos(tr,Math.max(0,p.d-k*5));x.strokeStyle=p.c==='acc'?acc:p.c;x.globalAlpha=(1-k/9)*.85;x.lineWidth=2;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(q.x,q.y);x.stroke()}
-        const h=pos(tr,p.d);x.globalAlpha=.22;x.fillStyle=p.c==='acc'?acc:p.c;x.beginPath();x.arc(h.x,h.y,7,0,6.283);x.fill();x.globalAlpha=1;x.beginPath();x.arc(h.x,h.y,2.6,0,6.283);x.fill()}
+        x.lineCap='round';for(let k=0;k<9;k++){const a=pos(tr,Math.max(0,p.d-(k+1)*5)),q=pos(tr,Math.max(0,p.d-k*5));x.strokeStyle=p.c;x.globalAlpha=(1-k/9)*.85;x.lineWidth=2;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(q.x,q.y);x.stroke()}
+        const h=pos(tr,p.d);x.globalAlpha=.22;x.fillStyle=p.c;x.beginPath();x.arc(h.x,h.y,7,0,6.283);x.fill();x.globalAlpha=1;x.beginPath();x.arc(h.x,h.y,2.6,0,6.283);x.fill()}
       x.globalAlpha=1
       if(rm)return
       if(idle&&speed<.02){running=false;return} // the last frame stays on screen

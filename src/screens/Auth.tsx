@@ -126,11 +126,3 @@ export function NewRecoveryKey({unsaved,done,back,signedOut}:{unsaved:boolean;do
     <Rise><Btn full loading={ld} type="submit">Make a new key</Btn></Rise>
     <Rise className="rowb" style={{justifyContent:'center'}}><button type="button" className="lnk" onClick={back}>{unsaved?'Not now':'Back'}</button></Rise>
   </Card>)}
-
-// The signed-in user's account.
-export function Settings({user,newKey,back}:{user:User;newKey:()=>void;back:()=>void}){
-  return(<Card title="Settings" sub="Your account on this computer.">
-    <Rise><div className="acct"><span>Name</span><b>{user.name}</b><span>Username</span><b>{user.username}</b><span>Role</span><b>{user.role[0].toUpperCase()+user.role.slice(1)}</b></div></Rise>
-    <Rise><Btn full v="g" type="button" onClick={newKey}>Make a new recovery key</Btn></Rise>
-    <Rise className="rowb" style={{justifyContent:'center'}}><button type="button" className="lnk" onClick={back}>Back</button></Rise>
-  </Card>)}

@@ -2,15 +2,15 @@ import {useEffect,useState} from 'react'
 import {AnimatePresence,MotionConfig} from 'framer-motion'
 import SolarBackground from './components/SolarBackground'
 import Welcome from './screens/Welcome'
-import {Setup,SignIn,Recover,RecoveryKey,NewRecoveryKey,Settings} from './screens/Auth'
+import {Setup,SignIn,Recover,RecoveryKey,NewRecoveryKey} from './screens/Auth'
 import {Securing,CoreDown} from './screens/Status'
-import Dashboard from './screens/Dashboard'
+import Home from './screens/Home'
 import {core,User} from './lib/core'
 import {S} from './types'
 
 // The start-up screen stays at least this long, so it never just flickers past.
 const MIN_LOADING_MS=800
-const SCENE:Record<S,string>={loading:'sun',down:'sun',welcome:'sun',setup:'auth',signin:'auth',recover:'auth',key:'auth',newkey:'auth',settings:'auth',dash:'dash'}
+const SCENE:Record<S,string>={loading:'sun',down:'sun',welcome:'sun',setup:'auth',signin:'auth',recover:'auth',key:'auth',newkey:'auth',dash:'dash'}
 
 export default function App(){
   const [s,setS]=useState<S>('loading'),[user,setUser]=useState<User|null>(null),[key,setKey]=useState<{value:string;renewed:boolean}|null>(null)
@@ -50,6 +50,7 @@ export default function App(){
     return res.message
   }
   const signOut=async()=>{await core.logout();signedOut()}
+  const homeActions={signOut,lock:()=>window.neuron?.lockScreen(),newRecoveryKey:()=>setS('newkey')}
 
   return(<MotionConfig reducedMotion="user">
     <SolarBackground/>
@@ -63,8 +64,7 @@ export default function App(){
       {s==='recover'&&<Recover key="v" go={setS} done={(u,k)=>showKey(u,k,true)}/>}
       {s==='key'&&key&&<RecoveryKey key="k" value={key.value} renewed={key.renewed} next={keySaved}/>}
       {s==='newkey'&&user&&<NewRecoveryKey key="n" unsaved={!user.recoveryKeyConfirmed} signedOut={signedOut}
-        done={k=>showKey(user,k,true)} back={()=>setS(user.recoveryKeyConfirmed?'settings':'dash')}/>}
-      {s==='settings'&&user&&<Settings key="t" user={user} newKey={()=>setS('newkey')} back={()=>setS('dash')}/>}
-      {s==='dash'&&user&&<Dashboard key="d" user={user} signOut={signOut} openSettings={()=>setS('settings')}/>}
+        done={k=>showKey(user,k,true)} back={()=>setS('dash')}/>}
+      {s==='dash'&&user&&<Home key="d" user={user} actions={homeActions}/>}
     </AnimatePresence>
   </MotionConfig>)}

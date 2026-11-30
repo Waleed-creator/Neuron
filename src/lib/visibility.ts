@@ -13,6 +13,7 @@ declare global {
       onVisibility(callback: (state: Visibility) => void): () => void
       sceneChanged(scene: string): void
       ready(): void
+      lockScreen(): void
       core: import('./core').CoreBridge
     }
   }

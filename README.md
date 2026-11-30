@@ -19,7 +19,7 @@ npm run dist          # build and package a Linux .deb in release/
 4. Space Grotesk, Manrope, and IBM Plex Mono are bundled under `assets/fonts/` and work offline.
 
 ## Structure
-- `tokens.ts` + CSS variables — NEURON SOLAR ELECTRIC design tokens (light mode)
+- CSS variables at the top of `styles.css` — NEURON design tokens (dark hologram theme)
 - `components/SolarBackground.tsx` — solar light, technical grid, circuit traces with data packets, cursor-snapped crosshair, pulse on click / pairing success
 - `components/ui.tsx` — Glass (3D tilt + spotlight), Btn (magnetic), Field (floating label, sanitised paste), Logo, Decrypt, TrustChain, etc.
 - `screens/` — Welcome, Auth (Register + SignIn), Verify, Pair (QR + mobile simulator), Success, Dashboard

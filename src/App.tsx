@@ -10,7 +10,6 @@ import {S} from './types'
 
 // The start-up screen stays at least this long, so it never just flickers past.
 const MIN_LOADING_MS=800
-const SCENE:Record<S,string>={loading:'sun',down:'sun',welcome:'sun',setup:'auth',signin:'auth',recover:'auth',key:'auth',newkey:'auth',dash:'dash'}
 
 export default function App(){
   const [s,setS]=useState<S>('loading'),[user,setUser]=useState<User|null>(null),[key,setKey]=useState<{value:string;renewed:boolean}|null>(null)
@@ -36,8 +35,6 @@ export default function App(){
     window.neuron?.ready()
   },[])
 
-  const scene=SCENE[s]
-  useEffect(()=>{document.documentElement.dataset.scene=scene},[scene])
   useEffect(()=>{window.neuron?.sceneChanged(s)},[s])
 
   const signedOut=()=>{setUser(null);setS('signin')}

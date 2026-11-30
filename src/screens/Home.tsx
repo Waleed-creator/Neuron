@@ -7,26 +7,12 @@ import Palette from '../home/Palette'
 
 // NEURON's home: the robot logo as a hologram in the middle of the desktop. Clicking it
 // (or Space / Enter) opens the command ring; a node opens its panel over the home.
-// Ctrl+K (or the Search button) finds any node by typing.
+// Ctrl+K finds any node by typing.
 
 const RING_RADIUS=230
 // The hint under the core shows until the ring has been opened once.
 const HINT_SEEN='neuron.home.ringOpened'
 const nodeAt=(i:number,n:number)=>{const a=(-90+i*360/n)*Math.PI/180;return{x:Math.cos(a)*RING_RADIUS,y:Math.sin(a)*RING_RADIUS}}
-
-// Hours and minutes, updated on the minute (one timer a minute, nothing in between).
-function Clock(){
-  const [now,setNow]=useState(()=>new Date())
-  useEffect(()=>{
-    let t=0
-    const tick=()=>{setNow(new Date());t=window.setTimeout(tick,60000-Date.now()%60000)}
-    t=window.setTimeout(tick,60000-Date.now()%60000)
-    return()=>clearTimeout(t)
-  },[])
-  return(<div className="clock">
-    <b>{now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</b>
-    <span>{now.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}</span>
-  </div>)}
 
 // The rings, glow and scan line are CSS loops on transform and opacity only (cheap for the
 // GPU); they pause when NEURON is idle or covered (lib/idle.ts, lib/visibility.ts).
@@ -102,9 +88,7 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
   const choose=(m:Module)=>{setRing(false);if(m.run)m.run(actions);else setActive(m)}
   const closePanel=()=>{setActive(null);setRing(true)}
   return(<main className="home">
-    <header className="topbar"><span className="brand">NEURON</span><div className="who">
-      <button className="find" onClick={openPalette} aria-keyshortcuts="Control+K"><Icon n="search" s={16}/>Search<kbd>Ctrl K</kbd></button>
-      <Clock/><span className="user"><Icon n="user" s={16}/>{user.name}</span></div></header>
+    <header className="topbar"><span className="brand">NEURON</span></header>
     {/* A click on the empty home closes the ring. */}
     <div className="backdrop" onClick={()=>ring&&closeRing()}/>
     <div className="stage" ref={coreRef}>

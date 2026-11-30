@@ -50,9 +50,11 @@ app.whenReady().then(async () => {
   await open();
   const opened = Date.now();
   check(await until('Securing your session'), 'start shows "Securing your session" first');
+  await wait(300); fs.writeFileSync(path.join(work, 'shots', '0-loading.png'), (await wc.capturePage()).toPNG());
   const circuits = () => js("document.querySelector('canvas.cosmos').toDataURL()");
   const firstCircuits = await circuits();
   check(await until('Get Started'), 'first run shows Welcome');
+  await shot('0-welcome.png');
   check(Date.now() - opened >= 800, `the start-up screen stays at least 0.8 s (${Date.now() - opened} ms)`);
   await open(); await until('Securing your session');
   check((await circuits()) === firstCircuits, 'the background circuits are the same at every start');
@@ -83,7 +85,8 @@ app.whenReady().then(async () => {
   await click('Continue'); await wait(300);
   check((await bodyText()).includes('Save the key first'), 'Continue is refused until the key is marked saved');
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
-  check(await onHome() && (await bodyText()).includes('Waleed'), 'saving the key ends on the home with the name'); await shot('3-home.png');
+  check(await onHome(), 'saving the key ends on the home'); await shot('3-home.png');
+  check(!(await js("!!document.querySelector('.topbar button, .topbar .clock')")) && !(await bodyText()).includes('Waleed'), 'the top bar shows only the NEURON name');
   await open(); check(await onHome() && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home');
 
   // The home: the core opens the ring, a node opens its panel, Esc goes back.
@@ -131,11 +134,10 @@ app.whenReady().then(async () => {
   check(await js("[...document.querySelectorAll('.pal [role=option]')].map(e => e.textContent).join()") === 'System', 'typing "back" finds System by its keywords'); await shot('13-palette.png');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"); await wait(500);
   check(!(await palette()) && (await js("document.querySelector('.panel h2')?.textContent")) === 'System', 'Enter opens the System panel');
-  // A mouse click focuses the button; a script's click() does not, so focus it first.
-  await js("(b => { b.focus(); b.click() })(document.querySelector('.find'))"); await wait(300); await wc.insertText('zzz');
-  check(await until('Nothing matches'), 'the Search button opens it too, and a search with no match says so');
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300); await wc.insertText('zzz');
+  check(await until('Nothing matches'), 'a search with no match says so');
   await esc(); await wait(400);
-  check(!(await palette()) && (await js("!!document.querySelector('.panel')")) && (await js("document.activeElement?.classList.contains('find')")), 'Esc closes only the palette and gives the keyboard back');
+  check(!(await palette()) && (await js("!!document.querySelector('.panel')")) && (await js("!!document.activeElement?.matches('.panel .x')")), 'Esc closes only the palette and gives the keyboard back');
   await js("document.querySelector('.panel .x').click()"); await wait(400);
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
@@ -165,6 +167,8 @@ app.whenReady().then(async () => {
   await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'reset ends signed in');
   // Idle CPU: 8 s without input and every loop of the home stands still.
   const running = () => js("document.getAnimations().filter(a => a.playState === 'running').length");
+  // A script's click() is not input to lib/idle.ts; a pointer move is, as with a real mouse.
+  await js("window.dispatchEvent(new PointerEvent('pointermove'))"); await wait(200);
   check((await running()) > 0, 'the home moves while in use');
   await wait(9000);
   check((await running()) === 0 && (await js("document.documentElement.classList.contains('neuron-idle')")), 'after 8 s without input no animation runs on the home');

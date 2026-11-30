@@ -56,4 +56,4 @@ export default function SolarBackground(){
     if(!rm){running=true;raf=requestAnimationFrame(fr)}
     return()=>{cancelAnimationFrame(raf);removeEventListener('resize',resize);for(const n of INPUT)removeEventListener(n,wake)}
   },[])
-  return(<><div className="solar"/>{['sun','auth','dash'].map(k=><div key={k} className={'sc sc-'+k}/>)}<TechnicalGrid/><canvas ref={baseRef} className="cosmos"/><canvas ref={ref} className="cosmos"/></>)}
+  return(<><div className="solar"/><TechnicalGrid/><canvas ref={baseRef} className="cosmos"/><canvas ref={ref} className="cosmos"/></>)}

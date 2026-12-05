@@ -23,10 +23,20 @@ class HubUnreachable implements Exception {
   final bool wrongKey;
 }
 
+/// One address did not answer as the Hub. sent: the request may have reached the Hub before
+/// the answer was lost, so sending it again could do it twice.
+class _NoAnswer implements Exception {
+  _NoAnswer({this.wrongKey = false, this.sent = false});
+
+  final bool wrongKey;
+  final bool sent;
+}
+
 /// Talks to the NEURON Hub over HTTPS and trusts only the key whose fingerprint came in the
 /// pairing QR. No certificate authority is trusted at all, so every connection goes through
-/// that check. Addresses are tried in order (home network first, then the family VPN); the
-/// one that answered is tried first next time.
+/// that check. The connection stays open between requests, so one TLS handshake serves many
+/// (on a slow mobile network each handshake costs seconds). When the address in use stops
+/// answering, all addresses are tried at once and the first to answer is used from then on.
 class Hub {
   Hub({required this.addresses, required this.port, required this.fingerprint, this.timeout = const Duration(seconds: 4)});
 
@@ -38,47 +48,98 @@ class Hub {
   /// The address that answered last.
   String? reachedAt;
 
-  HttpClient _client() => HttpClient(context: SecurityContext(withTrustedRoots: false))
+  /// The open connection to [reachedAt].
+  HttpClient? _client;
+
+  HttpClient _newClient() => HttpClient(context: SecurityContext(withTrustedRoots: false))
     ..connectionTimeout = timeout
     ..badCertificateCallback = (cert, host, port) => keyFingerprint(cert.der) == fingerprint;
 
   /// The JSON answer to [method] [path], or null for an empty one. Throws [HubError] when the
   /// Hub refuses, [HubUnreachable] when no address answers as the Hub.
   Future<dynamic> request(String method, String path, {Object? body, String? token}) async {
-    final order = [?reachedAt, ...addresses.where((a) => a != reachedAt)];
-    var wrongKey = false;
-    for (final address in order) {
-      final client = _client();
+    final known = reachedAt;
+    if (known != null) {
       try {
-        final req = await client.openUrl(method, Uri(scheme: 'https', host: address, port: port, path: path)).timeout(timeout);
-        if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-        if (body != null) {
-          final bytes = utf8.encode(jsonEncode(body));
-          req.headers.contentType = ContentType.json;
-          req.contentLength = bytes.length;
-          req.add(bytes);
-        }
-        final res = await req.close().timeout(timeout);
-        final text = await res.transform(utf8.decoder).join().timeout(timeout);
-        reachedAt = address;
-        final data = text.isEmpty ? null : jsonDecode(text);
-        if (res.statusCode >= 400) {
-          final error = data is Map ? data : const {};
-          throw HubError(res.statusCode, '${error['error'] ?? 'error'}', '${error['message'] ?? 'NEURON answered with an error.'}');
-        }
-        return data;
-      } on HandshakeException {
-        wrongKey = true; // someone answered TLS without the Hub's key
-      } on SocketException {
-        // nothing there: the next address
-      } on TimeoutException {
-        // too slow: the next address
-      } on HttpException {
-        // cut off: the next address
-      } finally {
-        client.close(force: true);
+        return await _send(_client ??= _newClient(), known, method, path, body: body, token: token);
+      } on _NoAnswer catch (e) {
+        _client?.close(force: true);
+        _client = null;
+        // A request that changes something is not sent twice: the Hub may have done it already.
+        if (e.sent && method != 'GET') throw HubUnreachable(wrongKey: e.wrongKey);
       }
     }
-    throw HubUnreachable(wrongKey: wrongKey);
+    final (address, client) = await _find();
+    reachedAt = address;
+    _client = client;
+    try {
+      return await _send(client, address, method, path, body: body, token: token);
+    } on _NoAnswer catch (e) {
+      client.close(force: true);
+      _client = null;
+      throw HubUnreachable(wrongKey: e.wrongKey);
+    }
+  }
+
+  /// Asks every address at once whether it is the Hub; the first to answer wins, with its
+  /// connection still open. The question changes nothing on the Hub, so asking all is safe.
+  Future<(String, HttpClient)> _find() {
+    if (addresses.isEmpty) throw HubUnreachable();
+    final found = Completer<(String, HttpClient)>();
+    final clients = <HttpClient>[];
+    var left = addresses.length;
+    var wrongKey = false;
+    for (final address in addresses) {
+      final client = _newClient();
+      clients.add(client);
+      _send(client, address, 'GET', '/v1/health').then((_) {
+        if (found.isCompleted) {
+          client.close(force: true);
+          return;
+        }
+        found.complete((address, client));
+        for (final other in clients) {
+          if (other != client) other.close(force: true);
+        }
+      }, onError: (Object e) {
+        if (e is _NoAnswer && e.wrongKey) wrongKey = true;
+        client.close(force: true);
+        if (--left == 0 && !found.isCompleted) found.completeError(HubUnreachable(wrongKey: wrongKey));
+      });
+    }
+    return found.future;
+  }
+
+  Future<dynamic> _send(HttpClient client, String address, String method, String path, {Object? body, String? token}) async {
+    var sent = false;
+    final HttpClientResponse res;
+    final String text;
+    try {
+      final req = await client.openUrl(method, Uri(scheme: 'https', host: address, port: port, path: path)).timeout(timeout);
+      if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      if (body != null) {
+        final bytes = utf8.encode(jsonEncode(body));
+        req.headers.contentType = ContentType.json;
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      }
+      sent = true;
+      res = await req.close().timeout(timeout);
+      text = await res.transform(utf8.decoder).join().timeout(timeout);
+    } on HandshakeException {
+      throw _NoAnswer(wrongKey: true); // someone answered TLS without the Hub's key
+    } on SocketException {
+      throw _NoAnswer(sent: sent); // nothing there, or the connection broke
+    } on TimeoutException {
+      throw _NoAnswer(sent: sent); // too slow
+    } on HttpException {
+      throw _NoAnswer(sent: sent); // cut off
+    }
+    final data = text.isEmpty ? null : jsonDecode(text);
+    if (res.statusCode >= 400) {
+      final error = data is Map ? data : const {};
+      throw HubError(res.statusCode, '${error['error'] ?? 'error'}', '${error['message'] ?? 'NEURON answered with an error.'}');
+    }
+    return data;
   }
 }

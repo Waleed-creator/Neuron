@@ -171,4 +171,74 @@ void main() {
     final nobody = Hub(addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1));
     expect(nobody.request('GET', '/v1/health'), throwsA(isA<HubUnreachable>().having((e) => e.wrongKey, 'wrongKey', false)));
   });
+
+  // 127.0.0.2 stands in for another address of the Hub (the core itself listens on 127.0.0.1).
+  // A place there that takes connections and never answers: a Hub address out of reach.
+  Future<ServerSocket> silentAddress() async {
+    final silent = await ServerSocket.bind('127.0.0.2', port);
+    silent.listen((_) {});
+    addTearDown(silent.close);
+    return silent;
+  }
+
+  test('keeps one connection open for many requests', () async {
+    final link = await newLink();
+    var connections = 0;
+    final proxy = await ServerSocket.bind('127.0.0.2', port);
+    addTearDown(proxy.close);
+    proxy.listen((phone) async {
+      connections++;
+      final hub = await Socket.connect('127.0.0.1', port);
+      phone.listen(hub.add, onDone: hub.destroy, onError: (_) => hub.destroy());
+      hub.listen(phone.add, onDone: phone.destroy, onError: (_) => phone.destroy());
+    });
+    final hub = Hub(addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint);
+    for (var i = 0; i < 3; i++) {
+      expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
+    }
+    expect(connections, 1);
+  });
+
+  test('an address out of reach does not hold up one that answers', () async {
+    final link = await newLink();
+    await silentAddress();
+    final hub = Hub(addresses: const ['127.0.0.2', '127.0.0.1'], port: link.port, fingerprint: link.fingerprint);
+    final clock = Stopwatch()..start();
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
+    expect(clock.elapsed, lessThan(const Duration(seconds: 2))); // not the 4-second wait
+    expect(hub.reachedAt, '127.0.0.1');
+  });
+
+  test('moves to another address when the one in use stops answering', () async {
+    final link = await newLink();
+    await silentAddress();
+    final hub = Hub(addresses: const ['127.0.0.2', '127.0.0.1'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1))
+      ..reachedAt = '127.0.0.2';
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
+    expect(hub.reachedAt, '127.0.0.1');
+  });
+
+  test('sends a lost GET again, but never a request that may have changed something', () async {
+    final link = await newLink();
+    // A Hub with the real Hub's key that answers /v1/health and nothing else.
+    final seen = <String>[];
+    final tls = SecurityContext()
+      ..useCertificateChain('${work.path}/data/tls/hub-cert.pem')
+      ..usePrivateKey('${work.path}/data/tls/hub-key.pem');
+    final slow = await HttpServer.bindSecure('127.0.0.2', port, tls);
+    addTearDown(() => slow.close(force: true));
+    slow.listen((req) {
+      seen.add('${req.method} ${req.uri.path}');
+      if (req.uri.path == '/v1/health') req.response.close();
+    });
+    final hub = Hub(addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1));
+
+    hub.reachedAt = '127.0.0.2';
+    await expectLater(hub.request('POST', '/v1/devices/challenge', body: {'deviceId': 'x'}), throwsA(isA<HubUnreachable>()));
+    expect(seen.where((r) => r == 'POST /v1/devices/challenge'), hasLength(1));
+
+    hub.reachedAt = '127.0.0.2';
+    await expectLater(hub.request('GET', '/v1/system'), throwsA(isA<HubUnreachable>()));
+    expect(seen.where((r) => r == 'GET /v1/system'), hasLength(2));
+  });
 }

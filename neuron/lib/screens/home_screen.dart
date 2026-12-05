@@ -31,6 +31,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _offline = false;
   String? _problem;
   Timer? _timer;
+  Timer? _retry;
+  Future<void>? _refreshing; // one refresh at a time: the timer, a retry and a pull can meet
+  // Refreshes in a row that missed the Hub. It starts at 1, so before the first answer a miss
+  // shows at once; after an answer, one miss is retried quietly (common on a weak mobile network).
+  int _misses = 1;
 
   Session get _session => widget.session;
 
@@ -49,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _retry?.cancel();
     super.dispose();
   }
 
@@ -57,21 +63,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
-  /// Runs [work] against the Hub; what goes wrong ends up on the page.
-  Future<void> _guard(Future<void> Function() work) async {
+  /// Runs [work] against the Hub; what goes wrong ends up on the page. A [quiet] refresh that
+  /// misses the Hub once tries again in a few seconds before it says the Hub is out of reach.
+  Future<void> _guard(Future<void> Function() work, {bool quiet = false}) async {
     try {
       await work();
     } on Unpaired catch (e) {
       widget.onUnpaired(e.message);
     } on HubUnreachable {
-      if (mounted) setState(() => _offline = true);
+      if (quiet && ++_misses < 2) {
+        _retry?.cancel();
+        _retry = Timer(const Duration(seconds: 5), _refresh);
+      } else if (mounted) {
+        setState(() => _offline = true);
+      }
     } on HubError catch (e) {
       if (e.code == 'pending') return widget.onPending();
       if (mounted) setState(() => _problem = e.message);
     }
   }
 
-  Future<void> _refresh() => _guard(() async {
+  Future<void> _refresh() => _refreshing ??= _guard(() async {
         final system = await _session.call('GET', '/v1/system');
         List? activity; // only the owner and admins may see it
         try {
@@ -88,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           'via': _session.hub.reachedAt,
         };
         await widget.store.saveSnapshot(snapshot);
+        _misses = 0;
         if (mounted) {
           setState(() {
             _snapshot = snapshot;
@@ -95,11 +108,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _problem = null;
           });
         }
-      });
+      }, quiet: true).whenComplete(() => _refreshing = null);
 
   Future<void> _decide(Map device, bool approve) => _guard(() async {
         final id = device['id'] as String;
         await _session.call('POST', '/v1/approvals/$id', body: {'approve': approve, 'signature': await _session.approvalSignature(id, approve)});
+        await _refreshing; // one that began before this answer would show the old list
         await _refresh();
       });
 

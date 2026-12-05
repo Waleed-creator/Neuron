@@ -181,7 +181,7 @@ void main() {
     return silent;
   }
 
-  test('keeps one connection open for many requests', () async {
+  test('keeps one connection open for many requests, and through a pause', () async {
     final link = await newLink();
     var connections = 0;
     final proxy = await ServerSocket.bind('127.0.0.2', port);
@@ -196,6 +196,9 @@ void main() {
     for (var i = 0; i < 3; i++) {
       expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
     }
+    // Longer than Node's own 5-second keep-alive, which closed the phone's connection before.
+    await Future<void>.delayed(const Duration(seconds: 6));
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
     expect(connections, 1);
   });
 

@@ -62,8 +62,8 @@ export function isHomePeer(address: string | undefined): boolean {
   return false;
 }
 
-// Interfaces no phone can reach this computer through (containers, VMs).
-const VIRTUAL_INTERFACE = /^(lo|docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|lxc|lxd)/;
+// Interfaces no phone can reach this computer through (containers, VMs, the Cloudflare WARP tunnel).
+const VIRTUAL_INTERFACE = /^(lo|docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|lxc|lxd|CloudflareWARP)/;
 
 // This computer's IPv4 addresses a phone can try, home network first, then the family VPN.
 export function hubAddresses(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string[] {

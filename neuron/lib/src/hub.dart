@@ -51,8 +51,11 @@ class Hub {
   /// The open connection to [reachedAt].
   HttpClient? _client;
 
+  // The connection outlives the 30-second refresh, and the phone closes it before the Hub's 65 s
+  // (core/src/server.ts), so a request is never sent on a connection the Hub is closing.
   HttpClient _newClient() => HttpClient(context: SecurityContext(withTrustedRoots: false))
     ..connectionTimeout = timeout
+    ..idleTimeout = const Duration(seconds: 45)
     ..badCertificateCallback = (cert, host, port) => keyFingerprint(cert.der) == fingerprint;
 
   /// The JSON answer to [method] [path], or null for an empty one. Throws [HubError] when the

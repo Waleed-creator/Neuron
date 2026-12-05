@@ -306,8 +306,14 @@ export function buildDeviceServer({
     // the request handling is the same either way.
     ...(tls && {
       // TLS 1.3 only: the phone app brings its own TLS library, which has it on every Android.
-      serverFactory: (handler: http.RequestListener) =>
-        https.createServer({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.3' }, handler) as unknown as http.Server,
+      serverFactory: (handler: http.RequestListener) => {
+        const server = https.createServer({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.3' }, handler);
+        // A phone asks every 30 s; Node's own 5 s would close its connection in between, and each
+        // new TLS handshake costs seconds on mobile data. Longer than the app's 45 s (hub.dart),
+        // so the phone lets go first and never sends on a connection the Hub is closing.
+        server.keepAliveTimeout = 65_000;
+        return server as unknown as http.Server;
+      },
     }),
   });
   answerErrors(app);

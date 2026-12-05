@@ -37,7 +37,7 @@ describe('who may connect to the Hub', () => {
 });
 
 describe("the Hub's addresses for phones", () => {
-  it('are its home network addresses, then its VPN address; never containers, loopback or IPv6', () => {
+  it('are its home network addresses, then its VPN address; never containers, loopback, the WARP tunnel or IPv6', () => {
     expect(
       hubAddresses({
         lo: [v4('127.0.0.1', true)],
@@ -47,6 +47,7 @@ describe("the Hub's addresses for phones", () => {
         docker0: [v4('172.17.0.1')],
         'br-01b3c957c8b7': [v4('172.21.0.1')],
         veth9a9d790: [v6('fe80::8456:4ff:fe05:753a')],
+        CloudflareWARP: [v4('172.16.0.2')],
         ppp0: [v4('203.0.113.5')],
         eth9: [v4('169.254.10.10')],
       }),

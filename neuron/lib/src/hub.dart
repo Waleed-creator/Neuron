@@ -38,12 +38,25 @@ class _NoAnswer implements Exception {
 /// (on a slow mobile network each handshake costs seconds). When the address in use stops
 /// answering, all addresses are tried at once and the first to answer is used from then on.
 class Hub {
-  Hub({required this.addresses, required this.port, required this.fingerprint, this.timeout = const Duration(seconds: 4)});
+  Hub({
+    required this.addresses,
+    required this.port,
+    required this.fingerprint,
+    this.timeout = const Duration(seconds: 4),
+    this.patience = const Duration(seconds: 10),
+  });
 
   final List<String> addresses;
   final int port;
   final String fingerprint;
+
+  /// How long an address may take to open a connection.
   final Duration timeout;
+
+  /// How long an answer may take once the request is on its way. On mobile data Tailscale
+  /// moves the connection between paths every few seconds, and each move goes quiet for a
+  /// moment: waiting that out is cheaper than a new connection and TLS handshake.
+  final Duration patience;
 
   /// The address that answered last.
   String? reachedAt;
@@ -127,8 +140,8 @@ class Hub {
         req.add(bytes);
       }
       sent = true;
-      res = await req.close().timeout(timeout);
-      text = await res.transform(utf8.decoder).join().timeout(timeout);
+      res = await req.close().timeout(patience);
+      text = await res.transform(utf8.decoder).join().timeout(patience);
     } on HandshakeException {
       throw _NoAnswer(wrongKey: true); // someone answered TLS without the Hub's key
     } on SocketException {

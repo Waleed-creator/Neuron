@@ -234,7 +234,8 @@ void main() {
       seen.add('${req.method} ${req.uri.path}');
       if (req.uri.path == '/v1/health') req.response.close();
     });
-    final hub = Hub(addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1));
+    final hub = Hub(
+        addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1), patience: const Duration(seconds: 1));
 
     hub.reachedAt = '127.0.0.2';
     await expectLater(hub.request('POST', '/v1/devices/challenge', body: {'deviceId': 'x'}), throwsA(isA<HubUnreachable>()));
@@ -243,5 +244,32 @@ void main() {
     hub.reachedAt = '127.0.0.2';
     await expectLater(hub.request('GET', '/v1/system'), throwsA(isA<HubUnreachable>()));
     expect(seen.where((r) => r == 'GET /v1/system'), hasLength(2));
+  });
+
+  test('waits out a slow answer on an open connection instead of starting over', () async {
+    final link = await newLink();
+    // A Hub with the real Hub's key whose answer takes 2 s, as on a mobile network that is
+    // moving the connection to another path.
+    final seen = <String>[];
+    final ports = <int>{};
+    final tls = SecurityContext()
+      ..useCertificateChain('${work.path}/data/tls/hub-cert.pem')
+      ..usePrivateKey('${work.path}/data/tls/hub-key.pem');
+    final slow = await HttpServer.bindSecure('127.0.0.2', port, tls);
+    addTearDown(() => slow.close(force: true));
+    slow.listen((req) async {
+      seen.add('${req.method} ${req.uri.path}');
+      ports.add(req.connectionInfo!.remotePort);
+      if (req.uri.path == '/v1/system') await Future<void>.delayed(const Duration(seconds: 2));
+      req.response
+        ..headers.contentType = ContentType.json
+        ..write('{"version":"slow"}');
+      await req.response.close();
+    });
+    final hub = Hub(addresses: const ['127.0.0.2'], port: link.port, fingerprint: link.fingerprint, timeout: const Duration(seconds: 1));
+
+    expect((await hub.request('GET', '/v1/system') as Map)['version'], 'slow');
+    expect(seen.where((r) => r == 'GET /v1/system'), hasLength(1));
+    expect(ports, hasLength(1)); // the race's connection, kept
   });
 }

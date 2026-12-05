@@ -86,7 +86,7 @@ class Session {
   Session(this.paired, this.key, {Hub? hub})
       : hub = hub ?? Hub(addresses: paired.addresses, port: paired.port, fingerprint: paired.fingerprint);
 
-  final Paired paired;
+  Paired paired;
   final DeviceKey key;
   final Hub hub;
 
@@ -124,6 +124,29 @@ class Session {
         _token = null; // the token ran out or the Hub restarted: sign in once more
       }
     }
+  }
+
+  /// Takes the addresses the Hub has now ([fromHub], from GET /v1/system), home first, so a new
+  /// address from DHCP or the VPN is found and the QR's order does not stay. Returns what to
+  /// keep, or null when nothing changed or the Hub sent none (a Hub from before 1.6.3). A VPN
+  /// address is kept when the Hub lists none (Tailscale down on the Hub for a moment): without
+  /// it the phone could not find the Hub from outside, nor learn again.
+  Paired? learnAddresses(Object? fromHub) {
+    if (fromHub is! List || fromHub.isEmpty || fromHub.any((a) => a is! String)) return null;
+    final now = fromHub.cast<String>();
+    final learned = [...now, if (!now.any(isVpnAddress)) ...paired.addresses.where(isVpnAddress)];
+    if (learned.join(' ') == paired.addresses.join(' ')) return null;
+    paired = Paired(
+      hubId: paired.hubId,
+      hubName: paired.hubName,
+      addresses: learned,
+      port: paired.port,
+      fingerprint: paired.fingerprint,
+      deviceId: paired.deviceId,
+      deviceName: paired.deviceName,
+    );
+    hub.addresses = learned;
+    return paired;
   }
 
   /// This phone's signed answer about a new phone waiting for approval.

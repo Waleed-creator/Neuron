@@ -16,6 +16,12 @@ class HubError implements Exception {
   String toString() => message;
 }
 
+// Family VPN addresses (Tailscale): 100.64.0.0/10.
+final _vpn = RegExp(r'^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.');
+
+/// Whether [address] is on the family VPN (Tailscale), not the home network.
+bool isVpnAddress(String address) => _vpn.hasMatch(address);
+
 /// No address of the Hub answered. wrongKey: a computer answered, but without the Hub's key.
 class HubUnreachable implements Exception {
   HubUnreachable({this.wrongKey = false});
@@ -37,6 +43,8 @@ class _NoAnswer implements Exception {
 /// that check. The connection stays open between requests, so one TLS handshake serves many
 /// (on a slow mobile network each handshake costs seconds). When the address in use stops
 /// answering, all addresses are tried at once and the first to answer is used from then on.
+/// The addresses come home first (core/src/network.ts): while a later one is in use, the
+/// earlier ones are asked again now and then, so back home the phone leaves the VPN.
 class Hub {
   Hub({
     required this.addresses,
@@ -44,9 +52,11 @@ class Hub {
     required this.fingerprint,
     this.timeout = const Duration(seconds: 4),
     this.patience = const Duration(seconds: 10),
+    this.recheck = const Duration(seconds: 30),
   });
 
-  final List<String> addresses;
+  /// Home addresses first, then the VPN. The Hub may send newer ones (Session.learnAddresses).
+  List<String> addresses;
   final int port;
   final String fingerprint;
 
@@ -58,11 +68,16 @@ class Hub {
   /// moment: waiting that out is cheaper than a new connection and TLS handshake.
   final Duration patience;
 
+  /// How often the addresses before [reachedAt] are asked again.
+  final Duration recheck;
+
   /// The address that answered last.
   String? reachedAt;
 
   /// The open connection to [reachedAt].
   HttpClient? _client;
+
+  DateTime _askedEarlier = DateTime.fromMillisecondsSinceEpoch(0);
 
   // The connection outlives the 30-second refresh, and the phone closes it before the Hub's 65 s
   // (core/src/server.ts), so a request is never sent on a connection the Hub is closing.
@@ -77,7 +92,9 @@ class Hub {
     final known = reachedAt;
     if (known != null) {
       try {
-        return await _send(_client ??= _newClient(), known, method, path, body: body, token: token);
+        final answer = await _send(_client ??= _newClient(), known, method, path, body: body, token: token);
+        _askEarlier(known);
+        return answer;
       } on _NoAnswer catch (e) {
         _client?.close(force: true);
         _client = null;
@@ -97,9 +114,31 @@ class Hub {
     }
   }
 
-  /// Asks every address at once whether it is the Hub; the first to answer wins, with its
-  /// connection still open. The question changes nothing on the Hub, so asking all is safe.
-  Future<(String, HttpClient)> _find() {
+  /// Back home the VPN address still answers, only slower than the home one. So while [known]
+  /// works, the addresses before it are asked beside it, once per [recheck], and the first to
+  /// answer is used from the next request on. The request in flight finishes on the old one.
+  void _askEarlier(String known) {
+    final earlier = addresses.takeWhile((a) => a != known).toList();
+    if (earlier.isEmpty || DateTime.now().difference(_askedEarlier) < recheck) return;
+    _askedEarlier = DateTime.now();
+    _find(earlier).then((found) {
+      final (address, client) = found;
+      if (reachedAt != known) {
+        client.close(force: true); // moved on meanwhile
+        return;
+      }
+      final old = _client;
+      reachedAt = address;
+      _client = client;
+      old?.close();
+    }, onError: (Object _) {}); // still away from home
+  }
+
+  /// Asks every address (or those [among]) at once whether it is the Hub; the first to answer
+  /// wins, with its connection still open. The question changes nothing on the Hub, so asking
+  /// all is safe.
+  Future<(String, HttpClient)> _find([List<String>? among]) {
+    final addresses = among ?? this.addresses;
     if (addresses.isEmpty) throw HubUnreachable();
     final found = Completer<(String, HttpClient)>();
     final clients = <HttpClient>[];

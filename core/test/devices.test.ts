@@ -62,7 +62,7 @@ function setup({ networkFails = false } = {}) {
   };
   const backupDir = path.join(dir, 'backups');
   const desktop = buildServer({ version: '9.9.9', db, backupDir, network });
-  const hubApp = buildDeviceServer({ version: '9.9.9', db, hubId: hub, backupDir });
+  const hubApp = buildDeviceServer({ version: '9.9.9', db, hubId: hub, backupDir, addresses: () => ['192.168.1.7', '100.101.102.103'] });
 
   type Method = 'GET' | 'POST' | 'DELETE';
   const onDesktop = (method: Method, url: string, token?: string, payload?: object) =>
@@ -142,7 +142,12 @@ describe('pairing the first phone', () => {
     expect(signedIn.statusCode).toBe(200);
     expect(Date.parse(signedIn.json().expiresAt) - Date.now()).toBeLessThanOrEqual(DEVICE_TOKEN_MINUTES * MINUTE);
 
-    expect((await onHub('GET', '/v1/system', phone.token)).json()).toMatchObject({ version: '9.9.9', backups: { count: 0 } });
+    // With the Hub's addresses now, so the phone keeps up when DHCP or the VPN changes them.
+    expect((await onHub('GET', '/v1/system', phone.token)).json()).toMatchObject({
+      version: '9.9.9',
+      backups: { count: 0 },
+      addresses: ['192.168.1.7', '100.101.102.103'],
+    });
     const { entries } = (await onHub('GET', '/v1/activity', phone.token)).json();
     expect(entries.map((e: { action: string }) => e.action)).toContain('device paired');
     expect((await onHub('GET', '/v1/devices/me', phone.token)).json()).toMatchObject({

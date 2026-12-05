@@ -35,7 +35,7 @@ import {
   revokeDevice,
   type Device,
 } from './devices';
-import { isHomePeer, pairingUri, type HubAddress, type HubNetwork } from './network';
+import { hubAddresses, isHomePeer, pairingUri, type HubAddress, type HubNetwork } from './network';
 import type { HubTls } from './tls';
 
 export interface ServerOptions {
@@ -279,6 +279,8 @@ export interface DeviceServerOptions {
   startedAt?: number;
   // A phone was removed: the Hub may stop listening.
   onDevicesChanged?: () => void;
+  // The Hub's addresses for phones, home first (network.ts); tests give their own.
+  addresses?: () => string[];
 }
 
 // After FAILURE_LIMIT failed pairings, sign-ins or approvals from one address within
@@ -299,6 +301,7 @@ export function buildDeviceServer({
   logger = false,
   startedAt = Date.now(),
   onDevicesChanged,
+  addresses = hubAddresses,
 }: DeviceServerOptions): FastifyInstance {
   const app = Fastify({
     logger,
@@ -385,7 +388,11 @@ export function buildDeviceServer({
 
   app.get('/v1/devices/me', { preHandler: deviceSignedIn }, async (req) => ({ device: current(req).device, user: current(req).user }));
 
-  app.get('/v1/system', { preHandler: deviceSignedIn }, async () => systemInfo(db, backupDir, coreStatus(db, version, startedAt)));
+  // With the Hub's addresses now, so a phone keeps up when DHCP or the VPN changes them.
+  app.get('/v1/system', { preHandler: deviceSignedIn }, async () => ({
+    ...systemInfo(db, backupDir, coreStatus(db, version, startedAt)),
+    addresses: addresses(),
+  }));
 
   app.get('/v1/activity', { preHandler: deviceSignedIn }, async (req, reply) => sendActivity(db, current(req).user, reply));
 

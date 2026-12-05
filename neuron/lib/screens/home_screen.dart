@@ -8,9 +8,6 @@ import '../src/session.dart';
 import '../src/store.dart';
 import 'devices_screen.dart';
 
-// Family VPN addresses (Tailscale): 100.64.0.0/10.
-final _vpn = RegExp(r'^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.');
-
 /// A paired phone's home: phones waiting for approval, the Hub's state and its activity. When
 /// the Hub cannot be reached it says so and shows what the Hub said last.
 class HomeScreen extends StatefulWidget {
@@ -85,6 +82,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _refresh() => _refreshing ??= _guard(() async {
         final system = await _session.call('GET', '/v1/system');
+        final learned = _session.learnAddresses((system as Map)['addresses']);
+        if (learned != null) await widget.store.savePaired(learned);
         List? activity; // only the owner and admins may see it
         try {
           activity = (await _session.call('GET', '/v1/activity') as Map)['entries'] as List;
@@ -150,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: Icons.cloud_off,
             )
           else if (via != null)
-            Notice('Connected at $via, ${_vpn.hasMatch(via) ? 'through Tailscale' : 'on the home network'}.', icon: Icons.cloud_done),
+            Notice('Connected at $via, ${isVpnAddress(via) ? 'through Tailscale' : 'on the home network'}.', icon: Icons.cloud_done),
           if (_problem != null) ...[const SizedBox(height: 10), Notice(_problem!, problem: true)],
           for (final device in approvals) ...[const SizedBox(height: 12), _Approval(device as Map, decide: _decide)],
           if (system != null) ...[const SectionTitle('Hub'), _HubCard(system)],

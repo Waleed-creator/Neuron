@@ -272,4 +272,30 @@ void main() {
     expect(seen.where((r) => r == 'GET /v1/system'), hasLength(1));
     expect(ports, hasLength(1)); // the race's connection, kept
   });
+
+  test('moves back to an earlier address once it answers again: home before the VPN', () async {
+    final link = await newLink();
+    // Away from home: nothing at 127.0.0.2 (the home address), so 127.0.0.1 (the VPN) is used.
+    final hub = Hub(addresses: const ['127.0.0.2', '127.0.0.1'], port: link.port, fingerprint: link.fingerprint, recheck: Duration.zero);
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
+    expect(hub.reachedAt, '127.0.0.1');
+
+    // Back home: the home address answers again, while the VPN one still works too.
+    var connections = 0;
+    final home = await ServerSocket.bind('127.0.0.2', port);
+    addTearDown(home.close);
+    home.listen((phone) async {
+      connections++;
+      final hub = await Socket.connect('127.0.0.1', port);
+      phone.listen(hub.add, onDone: hub.destroy, onError: (_) => hub.destroy());
+      hub.listen(phone.add, onDone: phone.destroy, onError: (_) => phone.destroy());
+    });
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId); // asks home beside it
+    for (var i = 0; i < 40 && hub.reachedAt != '127.0.0.2'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(hub.reachedAt, '127.0.0.2');
+    expect((await hub.request('GET', '/v1/health') as Map)['hub'], link.hubId);
+    expect(connections, 1); // the question's connection, kept for what follows
+  });
 }

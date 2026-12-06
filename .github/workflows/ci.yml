@@ -25,3 +25,28 @@ jobs:
       - run: npm test
       # Typechecks, builds the renderer and bundles the core.
       - run: npm run build
+
+  # The phone app (Android only, so Linux is enough). Its tests talk to the real core
+  # (core/dist), so a core change that breaks the phone fails here too.
+  phone:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node core/build.mjs
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+        working-directory: neuron
+      - run: flutter analyze
+        working-directory: neuron
+      - run: flutter test
+        working-directory: neuron

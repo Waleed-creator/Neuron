@@ -89,7 +89,16 @@ describe('system status', () => {
       version: '9.9.9',
       schemaVersion: migrations.length,
       uptimeSeconds: expect.any(Number), // setup's password hashing takes a moment
-      backups: { folder: backupDir, chosenFolderMissing: null, count: 0, latestAt: null, locked: false },
+      backups: {
+        folder: backupDir,
+        chosenFolderMissing: null,
+        count: 0,
+        latestAt: null,
+        locked: false,
+        lastFailure: null,
+        lastTest: null,
+        testDue: false,
+      },
     });
 
     await createBackup(db, backupDir, new Date('2026-11-29T10:00:00Z'));

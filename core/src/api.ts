@@ -43,6 +43,18 @@ const HubPlace = Type.Object({ name: Type.String(), port: Type.Integer(), addres
 
 // The core's own state and its backups (coreStatus and systemInfo, server.ts).
 const status = { version: Type.String(), schemaVersion: Type.Integer(), uptimeSeconds: Type.Integer() };
+// A restore test of the newest backup (testBackup, backup.ts).
+const BackupTest = Type.Object({
+  at: Type.String(),
+  file: Type.String(),
+  ok: Type.Boolean(),
+  locked: Type.Boolean(),
+  seconds: Type.Number(),
+  users: Type.Integer(),
+  phones: Type.Integer(),
+  hubKey: Type.Boolean(),
+  problem: nullable(Type.String()),
+});
 const system = {
   ...status,
   backups: Type.Object({
@@ -51,6 +63,9 @@ const system = {
     count: Type.Integer(),
     latestAt: nullable(Type.String()),
     locked: Type.Boolean(),
+    lastFailure: nullable(Type.Object({ at: Type.String(), message: Type.String() })),
+    lastTest: nullable(BackupTest),
+    testDue: Type.Boolean(),
   }),
 };
 const Activity = Type.Object({
@@ -80,6 +95,7 @@ export const desktop = {
   endOtherSessions: { response: answers({ 200: Type.Object({ ended: Type.Integer() }) }) },
   system: { response: answers({ 200: Type.Object(system) }) },
   activity: { response: answers({ 200: Activity }) },
+  testBackup: { body: body({ recoveryKey: text(64) }), response: answers({ 200: Type.Object({ test: BackupTest }) }) },
   pairing: { response: answers({ 201: Type.Object({ qr: Type.String(), expiresAt: Type.String(), hub: HubPlace }) }) },
   // network: null when the Hub does not listen for phones.
   devices: { response: answers({ 200: Type.Object({ devices: Type.Array(Device), network: nullable(HubPlace) }) }) },

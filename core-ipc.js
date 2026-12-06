@@ -125,6 +125,8 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     // The home's panels.
     ipcMain.handle('core:system', () => signedInCall('/v1/system', undefined, 'GET'));
     ipcMain.handle('core:activity', () => signedInCall('/v1/activity', undefined, 'GET'));
+    // The monthly restore test: the recovery key opens the newest backup (owner only).
+    ipcMain.handle('core:testBackup', (_event, input) => signedInCall('/v1/backups/test', pick(input, ['recoveryKey'])));
     ipcMain.handle('core:sessions', () => signedInCall('/v1/auth/sessions', undefined, 'GET'));
     ipcMain.handle('core:endOtherSessions', () => signedInCall('/v1/auth/sessions/end-others'));
     // Phones: the user's paired phones, a pairing QR, removing a phone.

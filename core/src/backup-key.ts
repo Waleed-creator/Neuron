@@ -104,6 +104,9 @@ export function sealBackup(parts: BackupParts, lock: BackupLock): Buffer {
 
 export const isLockedBackup = (file: Buffer) => file.subarray(0, MAGIC.length).toString('latin1') === MAGIC;
 
+// The recovery key typed does not open the backup's lock (not a damaged backup).
+export class WrongRecoveryKey extends Error {}
+
 // Opens a locked backup with the recovery key whose lock it carries.
 export async function openBackup(file: Buffer, recoveryKey: string): Promise<BackupParts> {
   if (!isLockedBackup(file)) throw new Error('not a locked NEURON backup');
@@ -123,7 +126,7 @@ export async function openBackup(file: Buffer, recoveryKey: string): Promise<Bac
   try {
     privateKey = crypto.createPrivateKey({ key: decrypt(key, sealed.subarray(0, 12), sealed.subarray(12, 28), sealed.subarray(28)), format: 'der', type: 'pkcs8' });
   } catch {
-    throw new Error('wrong recovery key: this backup was locked with another one');
+    throw new WrongRecoveryKey('wrong recovery key: this backup was locked with another one');
   }
 
   const once = Buffer.from(ephemeral, 'base64');

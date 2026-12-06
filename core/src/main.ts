@@ -57,7 +57,7 @@ async function serve(): Promise<void> {
     logger: { level: 'info' },
     onOpen: () => keepRunningAfterLogout(app.log),
   });
-  const app = buildServer({ version: NEURON_VERSION, db, backupDir: localBackupDir(), logger: { level: 'info' }, startedAt, network });
+  const app = buildServer({ version: NEURON_VERSION, db, backupDir: localBackupDir(), logger: { level: 'info' }, startedAt, network, tlsDir: tlsDir() });
   await app.listen({ path: socket });
   fs.chmodSync(socket, 0o600);
   const stopBackups = startBackupSchedule(db, localBackupDir(), app.log, tlsDir());

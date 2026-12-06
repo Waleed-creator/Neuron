@@ -13,3 +13,7 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
   ).run(key, value);
 }
+
+export function deleteSetting(db: DatabaseSync, key: string): void {
+  db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+}

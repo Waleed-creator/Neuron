@@ -22,7 +22,16 @@ import {
   userForToken,
   type User,
 } from './auth';
-import { backupDestination, backupTime, listBackups } from './backup';
+import {
+  backupDestination,
+  BackupError,
+  backupFailure,
+  backupTestDue,
+  backupTime,
+  lastBackupTest,
+  listBackups,
+  testBackup,
+} from './backup';
 import { backupLock, prepareBackupLock, useNewBackupLock } from './backup-key';
 import { localBackupDir } from './config';
 import { schemaVersion } from './db';
@@ -52,6 +61,8 @@ export interface ServerOptions {
   startedAt?: number;
   // Listening for phones (hub-listener.ts). Without it, pairing is unavailable.
   network?: HubNetwork;
+  // The Hub's key folder: a restore test checks that the backup carries its key.
+  tlsDir?: string;
 }
 
 // How many of the newest audit log entries /v1/activity returns.
@@ -63,6 +74,11 @@ const AUTH_STATUS: Record<AuthError['code'], number> = {
   not_set_up: 409,
   already_set_up: 409,
   weak_password: 400,
+};
+
+const BACKUP_STATUS: Record<BackupError['code'], number> = {
+  no_backup: 409,
+  wrong_key: 400,
 };
 
 const DEVICE_STATUS: Record<DeviceError['code'], number> = {
@@ -85,6 +101,7 @@ function answerErrors(app: FastifyInstance): void {
       return reply.status(AUTH_STATUS[error.code]).send({ error: error.code, message: error.message });
     }
     if (error instanceof DeviceError) return reply.status(DEVICE_STATUS[error.code]).send({ error: error.code, message: error.message });
+    if (error instanceof BackupError) return reply.status(BACKUP_STATUS[error.code]).send({ error: error.code, message: error.message });
     if (error instanceof BadRequest || error.validation || error.statusCode === 400) {
       return reply.status(400).send({ error: 'bad_request', message: error.message });
     }
@@ -115,10 +132,13 @@ function coreStatus(db: DatabaseSync, version: string, startedAt: number) {
 }
 
 // The core's own state and its backups. chosenFolderMissing: the folder chosen for backups
-// when its disk is not mounted (backups then go to folder, on this computer).
+// when its disk is not mounted (backups then go to folder, on this computer). lastFailure:
+// the last backup that failed, until one works again; lastTest and testDue: the monthly
+// restore test (backup.ts).
 function systemInfo(db: DatabaseSync, backupDir: string, status: ReturnType<typeof coreStatus>) {
   const { dir, fallbackFrom } = backupDestination(db, backupDir);
   const names = listBackups(dir);
+  const lastTest = lastBackupTest(db);
   return {
     ...status,
     backups: {
@@ -128,6 +148,9 @@ function systemInfo(db: DatabaseSync, backupDir: string, status: ReturnType<type
       latestAt: names[0] ? new Date(backupTime(names[0])).toISOString() : null,
       // Backups are locked with the owner's recovery key once a key is saved (backup-key.ts).
       locked: backupLock(db) !== undefined,
+      lastFailure: backupFailure(db),
+      lastTest,
+      testDue: backupTestDue(lastTest, names.length),
     },
   };
 }
@@ -151,6 +174,7 @@ export function buildServer({
   logger = false,
   startedAt = Date.now(),
   network,
+  tlsDir,
 }: ServerOptions): FastifyInstance {
   const app = Fastify({ logger }).withTypeProvider<TypeBoxTypeProvider>();
   answerErrors(app);
@@ -245,6 +269,16 @@ export function buildServer({
   app.get('/v1/system', { preHandler: signedIn, schema: desktop.system }, async () => systemInfo(db, backupDir, status()));
 
   app.get('/v1/activity', { preHandler: signedIn, schema: desktop.activity }, async (req, reply) => sendActivity(db, currentUser(req), reply));
+
+  // The monthly restore test of the newest backup, with the owner's recovery key (backup.ts).
+  app.post('/v1/backups/test', { preHandler: signedIn, schema: desktop.testBackup }, async (req, reply) => {
+    const user = currentUser(req);
+    if (user.role !== 'owner') {
+      return reply.status(403).send({ error: 'forbidden', message: "Only the owner can test backups: they open with the owner's recovery key." });
+    }
+    const { dir } = backupDestination(db, backupDir);
+    return { test: await testBackup(db, dir, req.body.recoveryKey, { tlsDir, actor: user.username }) };
+  });
 
   // A pairing QR for a phone: the Hub starts listening on the home network (if it does not
   // yet) and makes a one-time code that lives PAIRING_MINUTES.

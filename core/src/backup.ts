@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
-import { backupLock, isLockedBackup, openBackup, sealBackup, type BackupParts } from './backup-key';
+import { audit } from './auth';
+import { backupLock, isLockedBackup, openBackup, sealBackup, WrongRecoveryKey, type BackupParts } from './backup-key';
 import { schemaVersion } from './db';
 import { migrations as allMigrations, type Migration } from './migrations';
-import { getSetting, setSetting } from './settings';
+import { deleteSetting, getSetting, setSetting } from './settings';
 
 export const KEEP_BACKUPS = 7;
 export const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -76,14 +77,33 @@ async function copyDatabase(db: DatabaseSync, file: string): Promise<void> {
   }
 }
 
+// Throws unless SQLite reads the copy back whole (and, given schema, the copy has it);
+// returns the copy's schema version.
+export function checkCopy(file: string, schema?: number): number {
+  const copy = new DatabaseSync(file, { readOnly: true });
+  try {
+    const rows = copy.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[];
+    const result = rows.map((row) => row.integrity_check).join('; ');
+    if (result !== 'ok') throw new Error(`integrity check says: ${result}`);
+    const version = schemaVersion(copy);
+    if (schema !== undefined && version !== schema) throw new Error(`the copy has schema ${version}, the database ${schema}`);
+    return version;
+  } finally {
+    copy.close();
+  }
+}
+
 // A backup of the live database, written under a temporary name and renamed when complete,
 // so a half-written copy never counts as a backup. Once a recovery key is saved it is locked
 // (backup-key.ts) and carries the Hub's key from tlsDir; the plain copy it is made from stays
 // in a private folder on this computer's own disk and never reaches the backup folder.
-// Keeps the newest KEEP_BACKUPS and records the backup in the audit log.
+// The copy is checked (checkCopy) before it is locked, and a locked file must read back as
+// it was sealed; a backup that fails either is not kept. Keeps the newest KEEP_BACKUPS and
+// records the backup in the audit log.
 export async function createBackup(db: DatabaseSync, dir: string, at = new Date(), tlsDir?: string): Promise<string> {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = backupLock(db);
+  const schema = schemaVersion(db);
   const file = path.join(dir, backupName(at, lock !== undefined));
   const partial = `${file}.partial`;
   fs.rmSync(partial, { force: true }); // left by a backup that was cut off
@@ -92,20 +112,24 @@ export async function createBackup(db: DatabaseSync, dir: string, at = new Date(
     try {
       const plain = path.join(work, 'neuron.db');
       await copyDatabase(db, plain);
+      checkCopy(plain, schema);
       const hubKeyFile = tlsDir && path.join(tlsDir, 'hub-key.pem');
       const hubKey = hubKeyFile && fs.existsSync(hubKeyFile) ? fs.readFileSync(hubKeyFile) : undefined;
+      const sealed = sealBackup({ database: fs.readFileSync(plain), hubKey }, lock);
       const fd = fs.openSync(partial, 'w', 0o600);
       try {
-        fs.writeFileSync(fd, sealBackup({ database: fs.readFileSync(plain), hubKey }, lock));
+        fs.writeFileSync(fd, sealed);
         fs.fsyncSync(fd);
       } finally {
         fs.closeSync(fd);
       }
+      if (!fs.readFileSync(partial).equals(sealed)) throw new Error('the backup file does not read back as it was written');
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
   } else {
     await copyDatabase(db, partial);
+    checkCopy(partial, schema);
   }
   fs.chmodSync(partial, 0o600);
   fs.renameSync(partial, file);
@@ -117,25 +141,38 @@ export async function createBackup(db: DatabaseSync, dir: string, at = new Date(
   return file;
 }
 
+type BackupLog = { info: (o: object, msg: string) => void; warn: (o: object, msg: string) => void; error: (o: object, msg: string) => void };
+
+const BACKUP_FAILED = 'backup.failed';
+
+// The last backup that failed, until one works again (System).
+export function backupFailure(db: DatabaseSync): { at: string; message: string } | null {
+  const failed = getSetting(db, BACKUP_FAILED);
+  return failed ? JSON.parse(failed) : null;
+}
+
+// Makes a backup when one is due. A failure stays in view (backupFailure) until a backup
+// works again, with one entry in the audit log rather than one each hour it is retried.
+export async function backUpIfDue(db: DatabaseSync, localDir: string, log: BackupLog, tlsDir?: string): Promise<void> {
+  const { dir, fallbackFrom } = backupDestination(db, localDir);
+  if (!backupDue(dir)) return;
+  if (fallbackFrom) log.warn({ chosen: fallbackFrom, used: dir }, 'backup folder not available (disk not mounted?), backing up locally');
+  try {
+    const file = await createBackup(db, dir, new Date(), tlsDir);
+    deleteSetting(db, BACKUP_FAILED);
+    log.info({ file }, 'backup created');
+    if (!file.endsWith('.enc')) log.warn({ file }, 'backup is not locked: save a new recovery key (Security) to lock backups');
+  } catch (error) {
+    log.error({ err: error }, 'backup failed');
+    const message = error instanceof Error ? error.message : String(error);
+    if (!backupFailure(db)) audit(db, 'core', 'backup failed', message);
+    setSetting(db, BACKUP_FAILED, JSON.stringify({ at: new Date().toISOString(), message }));
+  }
+}
+
 // Checks for a due backup a minute after start, then every hour.
-export function startBackupSchedule(
-  db: DatabaseSync,
-  localDir: string,
-  log: { info: (o: object, msg: string) => void; warn: (o: object, msg: string) => void; error: (o: object, msg: string) => void },
-  tlsDir?: string,
-): () => void {
-  const check = async () => {
-    const { dir, fallbackFrom } = backupDestination(db, localDir);
-    if (!backupDue(dir)) return;
-    if (fallbackFrom) log.warn({ chosen: fallbackFrom, used: dir }, 'backup folder not available (disk not mounted?), backing up locally');
-    try {
-      const file = await createBackup(db, dir, new Date(), tlsDir);
-      log.info({ file }, 'backup created');
-      if (!file.endsWith('.enc')) log.warn({ file }, 'backup is not locked: save a new recovery key (Security) to lock backups');
-    } catch (error) {
-      log.error({ err: error }, 'backup failed');
-    }
-  };
+export function startBackupSchedule(db: DatabaseSync, localDir: string, log: BackupLog, tlsDir?: string): () => void {
+  const check = () => backUpIfDue(db, localDir, log, tlsDir);
   const first = setTimeout(check, BACKUP_FIRST_CHECK_MS);
   const every = setInterval(check, BACKUP_CHECK_EVERY_MS);
   first.unref();
@@ -202,4 +239,87 @@ export async function restoreBackup(backupFile: string, dbFile: string, options:
     if (fs.existsSync(keyFile)) fs.renameSync(keyFile, `${keyFile}.before-restore`);
     fs.writeFileSync(keyFile, parts.hubKey, { mode: 0o600 });
   }
+}
+
+// A restore test: once a month the owner opens the newest backup with the recovery key, the
+// way a restore would, in a private temporary folder, and checks it. NEURON's own database
+// and keys are not touched. seconds: how long opening and checking it took, about what a
+// restore takes before the core starts again.
+export interface BackupTest {
+  at: string;
+  file: string;
+  ok: boolean;
+  locked: boolean;
+  seconds: number;
+  users: number;
+  phones: number;
+  hubKey: boolean; // it carries this Hub's key, so paired phones keep working after a restore
+  problem: string | null;
+}
+
+const BACKUP_TEST = 'backup.test';
+// System asks for a test once there is a backup and none was tested in this many days.
+export const BACKUP_TEST_DAYS = 30;
+
+export class BackupError extends Error {
+  constructor(
+    readonly code: 'no_backup' | 'wrong_key',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function lastBackupTest(db: DatabaseSync): BackupTest | null {
+  const test = getSetting(db, BACKUP_TEST);
+  return test ? JSON.parse(test) : null;
+}
+
+export const backupTestDue = (test: BackupTest | null, backups: number, now = Date.now()) =>
+  backups > 0 && (!test || now - Date.parse(test.at) > BACKUP_TEST_DAYS * 24 * 60 * 60 * 1000);
+
+// Tests the newest backup in dir and keeps the result (lastBackupTest, audit log). A wrong
+// recovery key throws and is not kept: it says nothing about the backup.
+export async function testBackup(
+  db: DatabaseSync,
+  dir: string,
+  recoveryKey: string,
+  { tlsDir, actor, migrations = allMigrations }: { tlsDir?: string; actor: string; migrations?: Migration[] },
+): Promise<BackupTest> {
+  const [newest] = listBackups(dir);
+  if (!newest) throw new BackupError('no_backup', 'There is no backup to test yet.');
+  const started = performance.now();
+  const bytes = fs.readFileSync(path.join(dir, newest));
+  const locked = isLockedBackup(bytes);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'neuron-restore-test-'));
+  let users = 0;
+  let phones = 0;
+  let hubKey = false;
+  let problem: string | null = null;
+  try {
+    const parts: BackupParts = locked ? await openBackup(bytes, recoveryKey) : { database: bytes };
+    const file = path.join(work, 'neuron.db');
+    fs.writeFileSync(file, parts.database, { mode: 0o600 });
+    const version = checkCopy(file);
+    if (version > migrations.length) throw new Error(`it is from a newer NEURON (schema ${version}, this core knows ${migrations.length})`);
+    const copy = new DatabaseSync(file, { readOnly: true });
+    try {
+      users = (copy.prepare('SELECT count(*) AS n FROM users').get() as { n: number }).n;
+      phones = (copy.prepare("SELECT count(*) AS n FROM devices WHERE status = 'active'").get() as { n: number }).n;
+    } finally {
+      copy.close();
+    }
+    const keyFile = tlsDir && path.join(tlsDir, 'hub-key.pem');
+    hubKey = Boolean(parts.hubKey && keyFile && fs.existsSync(keyFile) && parts.hubKey.equals(fs.readFileSync(keyFile)));
+  } catch (error) {
+    if (error instanceof WrongRecoveryKey) throw new BackupError('wrong_key', 'Wrong recovery key: the newest backup is locked with another one.');
+    problem = error instanceof Error ? error.message : String(error);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  const seconds = Math.round((performance.now() - started) / 100) / 10;
+  const test: BackupTest = { at: new Date().toISOString(), file: newest, ok: problem === null, locked, seconds, users, phones, hubKey, problem };
+  setSetting(db, BACKUP_TEST, JSON.stringify(test));
+  audit(db, actor, test.ok ? 'backup test passed' : 'backup test failed', test.ok ? `${newest}, ${seconds} s` : `${newest}: ${problem}`);
+  return test;
 }

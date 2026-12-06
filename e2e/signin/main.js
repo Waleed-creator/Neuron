@@ -200,6 +200,22 @@ app.whenReady().then(async () => {
   await js("document.querySelector('.panel .x').click()"); await wait(400);
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
+  // The monthly restore test. The first backup comes a minute after the core starts; the
+  // owner opens it with the recovery key, and NEURON's own data stays as it was.
+  const backupDir = path.join(work, 'data', 'backups'), madeBy = Date.now() + 90000;
+  while (!(fs.existsSync(backupDir) && fs.readdirSync(backupDir).some((f) => f.endsWith('.db.enc'))) && Date.now() < madeBy) await wait(500);
+  const dataBefore = fs.readdirSync(path.join(work, 'data')).sort().join();
+  await ringNode('System');
+  check(await until('Test the newest backup') && await until('No backup has been tested in the last 30 days'), 'with a backup made, System asks the owner to test it');
+  await click('Test the newest backup'); await fill('Recovery key', 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF'); await click('Test');
+  check(await until('Wrong recovery key', 30000), 'a wrong recovery key is refused');
+  await js("document.querySelector('.panel .field input').select()"); wc.insertText(key); await wait(80); await click('Test');
+  check(await until('Passed: the newest backup opened and checked out', 30000) && await until('passed') && !(await bodyText()).includes('Never'), 'the right key passes the test, and System shows when it ran and how long it took'); await shot('16-restore-test.png');
+  check(!(await bodyText()).includes('No backup has been tested'), 'and stops asking for one');
+  check(fs.readdirSync(path.join(work, 'data')).sort().join() === dataBefore, "the test leaves NEURON's data folder as it was");
+  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
+
   const mode = fs.statSync(sessionFile).mode & 0o777;
   check(mode === 0o600, `session file is private (${mode.toString(8)})`);
   const token = fs.readFileSync(sessionFile, 'utf8');

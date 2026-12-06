@@ -8,11 +8,17 @@ export type CoreState={core:'down'}|{core:'up';setUp:boolean;user:User|null}
 export type Failure={ok:false;error:string;message:string}
 export type Answer<T>=({ok:true}&T)|Failure
 
+// A restore test: the owner's recovery key opened the newest backup the way a restore would,
+// and the core checked it; NEURON's own data was not touched. seconds: to open and check it.
+// hubKey: it carries this Hub's key, so phones keep working after a restore.
+export interface BackupTest{at:string;file:string;ok:boolean;locked:boolean;seconds:number;users:number;phones:number;hubKey:boolean;problem:string|null}
 // The core's own state and where its backups go (GET /v1/system). chosenFolderMissing: the
 // folder chosen for backups, when its disk is not mounted (backups then stay on this computer).
 // locked: backups are locked with the owner's recovery key (from the first saved new key on).
+// lastFailure: the last backup that failed, until one works. testDue: no test in 30 days.
 export interface SystemStatus{version:string;schemaVersion:number;uptimeSeconds:number
-  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null;locked:boolean}}
+  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null;locked:boolean
+    lastFailure:{at:string;message:string}|null;lastTest:BackupTest|null;testDue:boolean}}
 export interface ActivityEntry{id:number;at:string;actor:string;action:string;detail:string|null}
 // lastUsedAt is known to within a day.
 export interface Session{id:number;startedAt:string;lastUsedAt:string;current:boolean}
@@ -32,6 +38,7 @@ export interface CoreBridge{
   confirmRecoveryKey():Promise<Answer<object>>
   system():Promise<Answer<SystemStatus>>
   activity():Promise<Answer<{entries:ActivityEntry[]}>>
+  testBackup(input:{recoveryKey:string}):Promise<Answer<{test:BackupTest}>>
   sessions():Promise<Answer<{sessions:Session[]}>>
   endOtherSessions():Promise<Answer<{ended:number}>>
   // network: null while the core does not listen for phones.
@@ -52,6 +59,7 @@ const offline:CoreBridge={
   confirmRecoveryKey:async()=>missing,
   system:async()=>missing,
   activity:async()=>missing,
+  testBackup:async()=>missing,
   sessions:async()=>missing,
   endOtherSessions:async()=>missing,
   devices:async()=>missing,

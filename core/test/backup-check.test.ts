@@ -58,7 +58,10 @@ describe('every backup is checked before it counts', () => {
     const db = openDatabase(file);
     db.exec('CREATE TABLE filler (x TEXT); CREATE INDEX filler_x ON filler (x)');
     const insert = db.prepare('INSERT INTO filler (x) VALUES (?)');
+    // One transaction: with synchronous = FULL each commit is an fsync, slow on Windows.
+    db.exec('BEGIN');
     for (let i = 0; i < 2000; i++) insert.run(`row ${i} ${'.'.repeat(50)}`);
+    db.exec('COMMIT');
     const schema = schemaVersion(db);
     db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE');
     db.close();

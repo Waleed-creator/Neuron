@@ -92,7 +92,8 @@ const runtimes = [
   { name: "NEURON's Electron", runtime: electronBinary, skip: !hasElectron },
 ];
 
-describe.skipIf(process.platform === 'win32')('the Hub on the network', () => {
+// Two core starts, Argon2 and TLS take about 4 s while other files run, near the default 5 s.
+describe.skipIf(process.platform === 'win32')('the Hub on the network', { timeout: 20_000 }, () => {
   afterEach(killCores);
 
   for (const { name, runtime, skip } of runtimes) {

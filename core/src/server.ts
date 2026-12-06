@@ -1,7 +1,9 @@
 import http from 'node:http';
 import https from 'node:https';
 import type { DatabaseSync } from 'node:sqlite';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
+import { desktop, phone } from './api';
 import {
   audit,
   AuthError,
@@ -91,11 +93,6 @@ function answerErrors(app: FastifyInstance): void {
   });
 }
 
-const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max }) as const;
-const body = (properties: Record<string, object>) => ({
-  body: { type: 'object', required: Object.keys(properties), additionalProperties: false, properties },
-});
-
 function cleanUsername(raw: string): string {
   const username = raw.trim().toLowerCase();
   if (!USERNAME.test(username)) {
@@ -155,7 +152,7 @@ export function buildServer({
   startedAt = Date.now(),
   network,
 }: ServerOptions): FastifyInstance {
-  const app = Fastify({ logger });
+  const app = Fastify({ logger }).withTypeProvider<TypeBoxTypeProvider>();
   answerErrors(app);
 
   // Routes that need a signed-in user put it on req.user.
@@ -170,13 +167,13 @@ export function buildServer({
 
   const status = () => coreStatus(db, version, startedAt);
 
-  app.get('/v1/health', async () => ({ status: 'ok', ...status() }));
+  app.get('/v1/health', { schema: desktop.health }, async () => ({ status: 'ok' as const, ...status() }));
 
-  app.get('/v1/household', async () => ({ setUp: householdIsSetUp(db) }));
+  app.get('/v1/household', { schema: desktop.household }, async () => ({ setUp: householdIsSetUp(db) }));
 
-  app.post<{ Body: { name: string; username: string; password: string } }>(
+  app.post(
     '/v1/household/setup',
-    { schema: body({ name: text(64), username: text(64), password: text(256) }) },
+    { schema: desktop.setup },
     async (req, reply) => {
       const { user, recoveryKey } = await setUpHousehold(db, {
         name: cleanName(req.body.name),
@@ -188,18 +185,18 @@ export function buildServer({
     },
   );
 
-  app.post<{ Body: { username: string; password: string } }>(
+  app.post(
     '/v1/auth/login',
-    { schema: body({ username: text(64), password: text(256) }) },
+    { schema: desktop.login },
     async (req) => {
       if (!householdIsSetUp(db)) throw new AuthError('not_set_up', 'NEURON is not set up on this computer yet.');
       return login(db, req.body.username.trim().toLowerCase(), req.body.password);
     },
   );
 
-  app.post<{ Body: { username: string; recoveryKey: string; newPassword: string } }>(
+  app.post(
     '/v1/auth/recover',
-    { schema: body({ username: text(64), recoveryKey: text(64), newPassword: text(256) }) },
+    { schema: desktop.recover },
     async (req) => {
       const done = await recover(db, {
         username: req.body.username.trim().toLowerCase(),
@@ -211,11 +208,11 @@ export function buildServer({
     },
   );
 
-  app.get('/v1/auth/me', { preHandler: signedIn }, async (req) => ({ user: currentUser(req) }));
+  app.get('/v1/auth/me', { preHandler: signedIn, schema: desktop.me }, async (req) => ({ user: currentUser(req) }));
 
-  app.post<{ Body: { password: string } }>(
+  app.post(
     '/v1/auth/recovery-key',
-    { preHandler: signedIn, schema: body({ password: text(256) }) },
+    { preHandler: signedIn, schema: desktop.newRecoveryKey },
     async (req) => {
       const user = currentUser(req);
       const recoveryKey = await makeNewRecoveryKey(db, user.id, req.body.password);
@@ -225,33 +222,33 @@ export function buildServer({
   );
 
   // The owner's saved key locks the backups from now on (backup-key.ts).
-  app.post('/v1/auth/recovery-key/confirm', { preHandler: signedIn }, async (req, reply) => {
+  app.post('/v1/auth/recovery-key/confirm', { preHandler: signedIn, schema: desktop.confirmRecoveryKey }, async (req, reply) => {
     const user = currentUser(req);
     confirmRecoveryKey(db, user.id);
     if (user.role === 'owner' && useNewBackupLock(db)) audit(db, user.username, 'backups locked with the new recovery key');
     return reply.status(204).send();
   });
 
-  app.post('/v1/auth/logout', { preHandler: signedIn }, async (req, reply) => {
+  app.post('/v1/auth/logout', { preHandler: signedIn, schema: desktop.logout }, async (req, reply) => {
     endSession(db, currentUser(req), bearer(req)!);
     return reply.status(204).send();
   });
 
-  app.get('/v1/auth/sessions', { preHandler: signedIn }, async (req) => ({
+  app.get('/v1/auth/sessions', { preHandler: signedIn, schema: desktop.sessions }, async (req) => ({
     sessions: listSessions(db, currentUser(req).id, bearer(req)!),
   }));
 
-  app.post('/v1/auth/sessions/end-others', { preHandler: signedIn }, async (req) => ({
+  app.post('/v1/auth/sessions/end-others', { preHandler: signedIn, schema: desktop.endOtherSessions }, async (req) => ({
     ended: endOtherSessions(db, currentUser(req), bearer(req)!),
   }));
 
-  app.get('/v1/system', { preHandler: signedIn }, async () => systemInfo(db, backupDir, status()));
+  app.get('/v1/system', { preHandler: signedIn, schema: desktop.system }, async () => systemInfo(db, backupDir, status()));
 
-  app.get('/v1/activity', { preHandler: signedIn }, async (req, reply) => sendActivity(db, currentUser(req), reply));
+  app.get('/v1/activity', { preHandler: signedIn, schema: desktop.activity }, async (req, reply) => sendActivity(db, currentUser(req), reply));
 
   // A pairing QR for a phone: the Hub starts listening on the home network (if it does not
   // yet) and makes a one-time code that lives PAIRING_MINUTES.
-  app.post('/v1/devices/pairing', { preHandler: signedIn }, async (req, reply) => {
+  app.post('/v1/devices/pairing', { preHandler: signedIn, schema: desktop.pairing }, async (req, reply) => {
     let hub: HubAddress;
     try {
       if (!network) throw new Error('this core does not listen for phones');
@@ -271,7 +268,7 @@ export function buildServer({
   });
 
   // The user's phones, and where the Hub listens for them (null: it does not).
-  app.get('/v1/devices', { preHandler: signedIn }, async (req) => {
+  app.get('/v1/devices', { preHandler: signedIn, schema: desktop.devices }, async (req) => {
     const hub = network?.current();
     return {
       devices: listDevices(db, currentUser(req).id),
@@ -279,7 +276,7 @@ export function buildServer({
     };
   });
 
-  app.delete<{ Params: { id: string } }>('/v1/devices/:id', { preHandler: signedIn }, async (req, reply) => {
+  app.delete('/v1/devices/:id', { preHandler: signedIn, schema: desktop.removeDevice }, async (req, reply) => {
     revokeDevice(db, currentUser(req), req.params.id);
     await network?.closeIfUnneeded();
     return reply.status(204).send();
@@ -338,7 +335,7 @@ export function buildDeviceServer({
         return server as unknown as http.Server;
       },
     }),
-  });
+  }).withTypeProvider<TypeBoxTypeProvider>();
   answerErrors(app);
 
   // A second check behind the one before TLS (hub-listener.ts).
@@ -374,64 +371,61 @@ export function buildDeviceServer({
   };
   const current = (req: FastifyRequest) => req as DeviceRequest;
 
-  app.get('/v1/health', async () => ({ status: 'ok', hub: hubId }));
+  app.get('/v1/health', { schema: phone.health }, async () => ({ status: 'ok' as const, hub: hubId }));
 
-  app.post<{ Body: { code: string; name: string; platform: string; publicKey: string } }>(
+  app.post(
     '/v1/devices/pair',
-    {
-      preHandler: notLimited,
-      schema: body({ code: text(64), name: text(64), platform: { type: 'string', enum: ['android'] }, publicKey: text(256) }),
-    },
+    { preHandler: notLimited, schema: phone.pair },
     async (req, reply) => {
       const device = pairDevice(db, { ...req.body, name: cleanName(req.body.name) });
       return reply.status(201).send({ device, hub: { id: hubId } });
     },
   );
 
-  app.post<{ Body: { deviceId: string } }>(
+  app.post(
     '/v1/devices/challenge',
-    { preHandler: notLimited, schema: body({ deviceId: text(64) }) },
+    { preHandler: notLimited, schema: phone.challenge },
     async (req) => {
       const { challenge, expiresAt } = createChallenge(db, req.body.deviceId);
       return { challenge, expiresAt: new Date(expiresAt).toISOString() };
     },
   );
 
-  app.post<{ Body: { deviceId: string; challenge: string; signature: string } }>(
+  app.post(
     '/v1/devices/token',
-    { preHandler: notLimited, schema: body({ deviceId: text(64), challenge: text(64), signature: text(256) }) },
+    { preHandler: notLimited, schema: phone.token },
     async (req) => {
       const { token, expiresAt } = issueDeviceToken(db, hubId, req.body);
       return { token, expiresAt: new Date(expiresAt).toISOString() };
     },
   );
 
-  app.get('/v1/devices/me', { preHandler: deviceSignedIn }, async (req) => ({ device: current(req).device, user: current(req).user }));
+  app.get('/v1/devices/me', { preHandler: deviceSignedIn, schema: phone.me }, async (req) => ({ device: current(req).device, user: current(req).user }));
 
   // With the Hub's addresses now, so a phone keeps up when DHCP or the VPN changes them.
-  app.get('/v1/system', { preHandler: deviceSignedIn }, async () => ({
+  app.get('/v1/system', { preHandler: deviceSignedIn, schema: phone.system }, async () => ({
     ...systemInfo(db, backupDir, coreStatus(db, version, startedAt)),
     addresses: addresses(),
   }));
 
-  app.get('/v1/activity', { preHandler: deviceSignedIn }, async (req, reply) => sendActivity(db, current(req).user, reply));
+  app.get('/v1/activity', { preHandler: deviceSignedIn, schema: phone.activity }, async (req, reply) => sendActivity(db, current(req).user, reply));
 
-  app.get('/v1/devices', { preHandler: deviceSignedIn }, async (req) => ({
+  app.get('/v1/devices', { preHandler: deviceSignedIn, schema: phone.devices }, async (req) => ({
     devices: listDevices(db, current(req).user.id).map((device) => ({ ...device, current: device.id === current(req).device.id })),
   }));
 
   // Removes a phone; a phone that removes itself signs out of the Hub for good.
-  app.delete<{ Params: { id: string } }>('/v1/devices/:id', { preHandler: deviceSignedIn }, async (req, reply) => {
+  app.delete('/v1/devices/:id', { preHandler: deviceSignedIn, schema: phone.removeDevice }, async (req, reply) => {
     revokeDevice(db, current(req).user, req.params.id);
     onDevicesChanged?.();
     return reply.status(204).send();
   });
 
-  app.get('/v1/approvals', { preHandler: deviceSignedIn }, async (req) => ({ devices: pendingApprovals(db, current(req).user.id) }));
+  app.get('/v1/approvals', { preHandler: deviceSignedIn, schema: phone.approvals }, async (req) => ({ devices: pendingApprovals(db, current(req).user.id) }));
 
-  app.post<{ Params: { id: string }; Body: { approve: boolean; signature: string } }>(
+  app.post(
     '/v1/approvals/:id',
-    { preHandler: [notLimited, deviceSignedIn], schema: body({ approve: { type: 'boolean' }, signature: text(256) }) },
+    { preHandler: [notLimited, deviceSignedIn], schema: phone.decide },
     async (req) => {
       const device = decideApproval(db, hubId, current(req), { deviceId: req.params.id, ...req.body });
       if (device.status !== 'active') onDevicesChanged?.();

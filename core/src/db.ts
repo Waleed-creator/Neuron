@@ -43,7 +43,7 @@ export function migrate(db: DatabaseSync, migrations: Migration[]): void {
     } catch (error) {
       db.exec('ROLLBACK');
       const reason = error instanceof Error ? error.message : String(error);
-      throw new Error(`migration ${migration.version} (${migration.name}) failed: ${reason}`);
+      throw new Error(`migration ${migration.version} (${migration.name}) failed: ${reason}`, { cause: error });
     }
   }
 }

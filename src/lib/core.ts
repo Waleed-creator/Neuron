@@ -29,7 +29,7 @@ export interface CoreBridge{
   login(input:{username:string;password:string}):Promise<Answer<{user:User}>>
   recover(input:{username:string;recoveryKey:string;newPassword:string}):Promise<Answer<{user:User;recoveryKey:string}>>
   newRecoveryKey(input:{password:string}):Promise<Answer<{recoveryKey:string}>>
-  confirmRecoveryKey():Promise<Answer<{}>>
+  confirmRecoveryKey():Promise<Answer<object>>
   system():Promise<Answer<SystemStatus>>
   activity():Promise<Answer<{entries:ActivityEntry[]}>>
   sessions():Promise<Answer<{sessions:Session[]}>>
@@ -37,7 +37,7 @@ export interface CoreBridge{
   // network: null while the core does not listen for phones.
   devices():Promise<Answer<{devices:Device[];network:HubPlace|null}>>
   pairDevice():Promise<Answer<Pairing>>
-  removeDevice(id:string):Promise<Answer<{}>>
+  removeDevice(id:string):Promise<Answer<object>>
   logout():Promise<{ok:true}>
 }
 

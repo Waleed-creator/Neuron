@@ -38,6 +38,7 @@ function HoloCore({open,toggle}:{open:boolean;toggle:(byKeyboard:boolean)=>void}
 // is lit: the ring itself has the keyboard, and an arrow key moves onto a node.
 function CommandRing({modules,byKeyboard,choose,close}:{modules:Module[];byKeyboard:boolean;choose:(m:Module)=>void;close:()=>void}){
   const refs=useRef<(HTMLButtonElement|null)[]>([]),ringRef=useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the keyboard goes there once, when the ring opens
   useEffect(()=>{(byKeyboard?refs.current[0]:ringRef.current)?.focus()},[])
   const n=modules.length
   const move=(e:React.KeyboardEvent,i:number)=>{
@@ -89,6 +90,7 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
   useEffect(()=>{focusCore()},[])
   // Esc in the palette gives the keyboard back to where it was.
   const back=useRef<HTMLElement|null>(null),paletteOpen=useRef(false)
+  // eslint-disable-next-line react-hooks/refs -- the latest value, for the key listener set up once below
   paletteOpen.current=palette
   const openPalette=()=>{if(paletteOpen.current)return;back.current=document.activeElement as HTMLElement|null;setPalette(true)}
   const closePalette=()=>{setPalette(false);if(back.current?.isConnected)back.current.focus();else focusCore()}

@@ -182,7 +182,7 @@ export async function restoreBackup(backupFile: string, dbFile: string, options:
   } catch (error) {
     fs.rmSync(staging, { force: true });
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${backupFile} is not a usable backup: ${reason}`);
+    throw new Error(`${backupFile} is not a usable backup: ${reason}`, { cause: error });
   }
   if (version > migrations.length) {
     fs.rmSync(staging, { force: true });

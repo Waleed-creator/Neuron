@@ -18,7 +18,8 @@ const OWNER = { name: 'Waleed', username: 'waleed', password: 'correct horse 1!'
 
 interface Answer {
   status: number;
-  data: any; // JSON from the core
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON from the core; each test checks its shape
+  data: any;
 }
 
 function collect(resolve: (answer: Answer) => void) {
@@ -98,7 +99,7 @@ describe.skipIf(process.platform === 'win32')('the Hub on the network', () => {
     it.skipIf(skip)(`pairs a phone over HTTPS, serves it again after a restart, and closes with the last phone (${name})`, async () => {
       const socket = tempSocket();
       const env = { NEURON_HUB_PORT: String(await freePort()) };
-      let core = startCore(socket, env, runtime);
+      const core = startCore(socket, env, runtime);
       expect(await waitForHealth(socket)).toMatchObject({ status: 'ok', version });
       const desktop = (await onSocket(socket, 'POST', '/v1/household/setup', { body: OWNER })).data.token;
 
@@ -129,7 +130,7 @@ describe.skipIf(process.platform === 'win32')('the Hub on the network', () => {
       // After a restart the Hub listens again for its phone, with the same key.
       core.kill('SIGTERM');
       expect(await exitCode(core)).toBe(0);
-      core = startCore(socket, env, runtime);
+      startCore(socket, env, runtime); // stopped by killCores after the test
       await waitForHealth(socket);
       expect(await waitForFingerprint(port)).toBe(qr.get('fp'));
       expect((await onHub(port, 'GET', '/v1/devices/me', { token })).data.device).toMatchObject({ id: deviceId, status: 'active' });

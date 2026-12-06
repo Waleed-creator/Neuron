@@ -16,7 +16,9 @@ try {
   const head = Buffer.alloc(8);
   fs.readSync(fd, head, 0, 8, 0);
   mode = head.toString('latin1').replace(/[^a-z]/g, '') || 'full';
-} catch {}
+} catch {
+  // No mode disk: a normal round.
+}
 say(`MODE ${mode}`);
 
 const existed = fs.existsSync(file);

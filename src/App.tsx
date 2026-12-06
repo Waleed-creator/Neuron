@@ -30,9 +30,11 @@ export default function App(){
     else{setUser(null);setS('signin')}
   }
   useEffect(()=>{
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first screen comes from the core, once, at start
     load()
     // The start-up screen is in place: NEURON's window may now appear (main.js).
     window.neuron?.ready()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at start
   },[])
 
   useEffect(()=>{window.neuron?.sceneChanged(s)},[s])

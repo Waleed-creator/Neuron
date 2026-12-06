@@ -7,6 +7,7 @@ Solar Electric light-tech auth + pairing UI for the NEURON master desktop app. A
 npm install
 npm run dev          # browser preview on http://127.0.0.1:5173
 npm run typecheck    # TypeScript check
+npm run lint         # ESLint: the plain JavaScript, React hooks, leftovers (no warnings allowed)
 npm run build        # production bundle in renderer-dist/ (relative Electron file:// paths)
 npm start            # build and launch the Electron desktop app
 npm run dist          # build and package a Linux .deb in release/

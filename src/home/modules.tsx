@@ -40,6 +40,7 @@ function duration(seconds:number){
 function useCore<T>(ask:()=>Promise<Answer<T>>,actions:HomeActions){
   const [answer,setAnswer]=useState<Answer<T>|null>(null)
   const load=()=>ask().then(a=>{if(!a.ok&&a.error==='signed_out')actions.signedOut();else setAnswer(a)})
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, when the panel opens
   useEffect(()=>{load()},[])
   return [answer,load] as const
 }
@@ -115,7 +116,7 @@ function DevicesPanel({actions}:{actions:HomeActions}){
   const [answer,reload]=useCore(core.devices,actions)
   // shownAt: when the code was asked for; a phone paired since then used it.
   const [pairing,setPairing]=useState<(Pairing&{shownAt:number})|null>(null)
-  const [now,setNow]=useState(Date.now())
+  const [now,setNow]=useState(Date.now)
   const [asking,setAsking]=useState(false),[removing,setRemoving]=useState<string|null>(null)
   const [note,setNote]=useState(''),[problem,setProblem]=useState('')
   const failed=(res:Failure)=>{if(res.error==='signed_out')actions.signedOut();else setProblem(res.message)}
@@ -125,14 +126,17 @@ function DevicesPanel({actions}:{actions:HomeActions}){
     if(!live)return
     const tick=setInterval(()=>{setNow(Date.now());reload()},TICK_MS)
     return()=>clearInterval(tick)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs while a code is shown, and starts again with a new one
   },[live?.qr])
 
   const devices=answer?.ok?answer.devices:[]
   const paired=live&&devices.find(d=>Date.parse(d.pairedAt)>=live.shownAt)
   useEffect(()=>{
     if(!paired)return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a phone in the core's answer used the code: it goes
     setPairing(null)
     setNote(paired.status==='pending'?`${paired.name} is paired. It waits for approval on your other phone.`:`${paired.name} is paired.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newly paired phone
   },[paired&&paired.id])
 
   const show=async()=>{

@@ -22,6 +22,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Lint reads the same code on every OS: once is enough.
+      - if: matrix.os == 'ubuntu-latest'
+        run: npm run lint
       - run: npm test
       # Typechecks, builds the renderer and bundles the core.
       - run: npm run build

@@ -522,6 +522,7 @@ export default class NeuronDesktopExtension extends Extension {
     // ---- GNOME Shell patches: lock screen, Activities ---------------------------
 
     _patchShell() {
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- the patched functions run with GNOME's object as this
         const ext = this;
 
         // The lock screen shows NEURON's start-up picture, blurred like GNOME's own, instead

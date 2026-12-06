@@ -66,7 +66,7 @@ function SecurityPanel({actions}:{actions:HomeActions}){
   }
   return(<>
     <h3 className="ph">Recovery key</h3>
-    <p className="sub" style={{marginTop:0}}>The only way back in if you forget your password. Making a new one stops the old one from working.</p>
+    <p className="sub" style={{marginTop:0}}>The only way back in if you forget your password, and the only key to your backups. Making a new one stops the old one from working; keep the old one for a week, as the backups made before still need it.</p>
     <Btn full v="g" type="button" onClick={actions.newRecoveryKey}>Make a new recovery key</Btn>
     <h3 className="ph">Where you are signed in</h3>
     {answer&&!answer.ok&&<Problem text={answer.message}/>}
@@ -87,9 +87,10 @@ function SystemPanel({actions}:{actions:HomeActions}){
     <div className="acct"><span>Version</span><b>{answer.version}</b><span>Database</span><b>Schema {answer.schemaVersion}</b><span>Running for</span><b>{duration(answer.uptimeSeconds)}</b></div>
     <h3 className="ph">Backups</h3>
     {backups.chosenFolderMissing&&<Problem text={`The backup folder ${backups.chosenFolderMissing} is not there (is its disk connected?). Until it is back, backups stay on this computer.`}/>}
+    {!backups.locked&&<Problem text="Backups are not locked yet: anyone with the backup disk can read them. Make a new recovery key in Security and save it; from then on only that key opens them."/>}
     <div className="acct"><span>Folder</span><b className="path">{backups.folder}</b>
       <span>Last backup</span><b>{backups.latestAt?timeOf(backups.latestAt):'None yet'}</b><span>Kept</span><b>{backups.count}</b></div>
-    <p className="sub" style={{marginTop:0}}>NEURON makes a backup once a day and keeps the newest 7.</p>
+    <p className="sub" style={{marginTop:0}}>NEURON makes a backup once a day and keeps the newest 7{backups.locked?', locked with your recovery key':''}.</p>
   </>)}
 
 function ActivityPanel({actions}:{actions:HomeActions}){

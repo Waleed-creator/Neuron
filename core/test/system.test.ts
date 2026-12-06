@@ -89,12 +89,16 @@ describe('system status', () => {
       version: '9.9.9',
       schemaVersion: migrations.length,
       uptimeSeconds: expect.any(Number), // setup's password hashing takes a moment
-      backups: { folder: backupDir, chosenFolderMissing: null, count: 0, latestAt: null },
+      backups: { folder: backupDir, chosenFolderMissing: null, count: 0, latestAt: null, locked: false },
     });
 
     await createBackup(db, backupDir, new Date('2026-11-29T10:00:00Z'));
     await createBackup(db, backupDir, new Date('2026-11-30T10:00:00Z'));
     expect((await call('GET', '/v1/system', token)).json().backups).toMatchObject({ count: 2, latestAt: '2026-11-30T10:00:00.000Z' });
+
+    // Locked once the recovery key from setup is saved.
+    await call('POST', '/v1/auth/recovery-key/confirm', token);
+    expect((await call('GET', '/v1/system', token)).json().backups.locked).toBe(true);
   });
 
   it('says when the chosen backup folder is missing and backups stay on this computer', async () => {

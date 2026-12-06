@@ -162,6 +162,7 @@ app.whenReady().then(async () => {
   await js("document.querySelector('.panel .x').click()"); await wait(400);
   await ringNode('System');
   check(await until('Schema') && await until('None yet') && (await bodyText()).includes(path.join(work, 'data', 'backups')), 'System shows the core and where backups go'); await shot('10-system.png');
+  check((await bodyText()).includes('locked with your recovery key') && !(await bodyText()).includes('not locked yet'), 'a saved recovery key locks the backups, and System says so');
   // Activity: the audit log, newest first.
   await js("document.querySelector('.panel .x').click()"); await wait(400);
   await ringNode('Activity');

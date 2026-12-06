@@ -142,12 +142,12 @@ describe('restore', () => {
     note(db, 'after backup');
     db.close();
 
-    restoreBackup(backup, file);
+    await restoreBackup(backup, file);
     expect(notes(track(openDatabase(file)))).toEqual(['in backup']);
     expect(notes(track(openDatabase(`${file}.before-restore`)))).toEqual(['in backup', 'after backup']);
   });
 
-  it('refuses a file that is not a backup and leaves the database alone', () => {
+  it('refuses a file that is not a backup and leaves the database alone', async () => {
     const dir = tempDir();
     const file = path.join(dir, 'neuron.db');
     const db = openDatabase(file);
@@ -156,14 +156,14 @@ describe('restore', () => {
     const junk = path.join(dir, 'junk.db');
     fs.writeFileSync(junk, 'this is not a database');
 
-    expect(() => restoreBackup(junk, file)).toThrow('is not a usable backup');
+    await expect(restoreBackup(junk, file)).rejects.toThrow('is not a usable backup');
     expect(notes(track(openDatabase(file)))).toEqual(['still here']);
   });
 
   it('refuses a backup from a newer NEURON', async () => {
     const dir = tempDir();
     const backup = await createBackup(track(openDatabase(path.join(dir, 'neuron.db'))), path.join(dir, 'backups'));
-    expect(() => restoreBackup(backup, path.join(dir, 'other.db'), [])).toThrow('is from a newer NEURON');
+    await expect(restoreBackup(backup, path.join(dir, 'other.db'), { migrations: [] })).rejects.toThrow('is from a newer NEURON');
   });
 });
 

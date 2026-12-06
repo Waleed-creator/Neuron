@@ -10,8 +10,9 @@ export type Answer<T>=({ok:true}&T)|Failure
 
 // The core's own state and where its backups go (GET /v1/system). chosenFolderMissing: the
 // folder chosen for backups, when its disk is not mounted (backups then stay on this computer).
+// locked: backups are locked with the owner's recovery key (from the first saved new key on).
 export interface SystemStatus{version:string;schemaVersion:number;uptimeSeconds:number
-  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null}}
+  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null;locked:boolean}}
 export interface ActivityEntry{id:number;at:string;actor:string;action:string;detail:string|null}
 // lastUsedAt is known to within a day.
 export interface Session{id:number;startedAt:string;lastUsedAt:string;current:boolean}

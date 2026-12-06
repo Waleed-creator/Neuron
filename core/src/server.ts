@@ -3,6 +3,7 @@ import https from 'node:https';
 import type { DatabaseSync } from 'node:sqlite';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import {
+  audit,
   AuthError,
   confirmRecoveryKey,
   createSession,
@@ -20,6 +21,7 @@ import {
   type User,
 } from './auth';
 import { backupDestination, backupTime, listBackups } from './backup';
+import { backupLock, prepareBackupLock, useNewBackupLock } from './backup-key';
 import { localBackupDir } from './config';
 import { schemaVersion } from './db';
 import {
@@ -127,6 +129,8 @@ function systemInfo(db: DatabaseSync, backupDir: string, status: ReturnType<type
       chosenFolderMissing: fallbackFrom ?? null,
       count: names.length,
       latestAt: names[0] ? new Date(backupTime(names[0])).toISOString() : null,
+      // Backups are locked with the owner's recovery key once a key is saved (backup-key.ts).
+      locked: backupLock(db) !== undefined,
     },
   };
 }
@@ -179,6 +183,7 @@ export function buildServer({
         username: cleanUsername(req.body.username),
         password: req.body.password,
       });
+      await prepareBackupLock(db, recoveryKey);
       return reply.status(201).send({ user, token: createSession(db, user.id), recoveryKey });
     },
   );
@@ -195,8 +200,15 @@ export function buildServer({
   app.post<{ Body: { username: string; recoveryKey: string; newPassword: string } }>(
     '/v1/auth/recover',
     { schema: body({ username: text(64), recoveryKey: text(64), newPassword: text(256) }) },
-    async (req) =>
-      recover(db, { username: req.body.username.trim().toLowerCase(), recoveryKey: req.body.recoveryKey, newPassword: req.body.newPassword }),
+    async (req) => {
+      const done = await recover(db, {
+        username: req.body.username.trim().toLowerCase(),
+        recoveryKey: req.body.recoveryKey,
+        newPassword: req.body.newPassword,
+      });
+      if (done.user.role === 'owner') await prepareBackupLock(db, done.recoveryKey);
+      return done;
+    },
   );
 
   app.get('/v1/auth/me', { preHandler: signedIn }, async (req) => ({ user: currentUser(req) }));
@@ -204,11 +216,19 @@ export function buildServer({
   app.post<{ Body: { password: string } }>(
     '/v1/auth/recovery-key',
     { preHandler: signedIn, schema: body({ password: text(256) }) },
-    async (req) => ({ recoveryKey: await makeNewRecoveryKey(db, currentUser(req).id, req.body.password) }),
+    async (req) => {
+      const user = currentUser(req);
+      const recoveryKey = await makeNewRecoveryKey(db, user.id, req.body.password);
+      if (user.role === 'owner') await prepareBackupLock(db, recoveryKey);
+      return { recoveryKey };
+    },
   );
 
+  // The owner's saved key locks the backups from now on (backup-key.ts).
   app.post('/v1/auth/recovery-key/confirm', { preHandler: signedIn }, async (req, reply) => {
-    confirmRecoveryKey(db, currentUser(req).id);
+    const user = currentUser(req);
+    confirmRecoveryKey(db, user.id);
+    if (user.role === 'owner' && useNewBackupLock(db)) audit(db, user.username, 'backups locked with the new recovery key');
     return reply.status(204).send();
   });
 

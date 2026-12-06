@@ -4,7 +4,7 @@ import { argon2id, argon2Verify } from 'hash-wasm';
 
 // Argon2id with 64 MiB and 3 passes: about half a second per check on the Hub, which is
 // fine for a login and very slow for someone guessing passwords from a stolen database.
-const ARGON2 = { parallelism: 1, iterations: 3, memorySize: 64 * 1024, hashLength: 32 } as const;
+export const ARGON2 = { parallelism: 1, iterations: 3, memorySize: 64 * 1024, hashLength: 32 } as const;
 
 // A session ends after this many days without use; each use moves the end forward.
 export const SESSION_DAYS = 30;

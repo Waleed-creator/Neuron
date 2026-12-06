@@ -14,6 +14,8 @@ npm test             # unit tests (core and page)
 npm run e2e          # sign in and the home, in a hidden NEURON window with a real core
 npm run e2e:gnome    # the GNOME extension (Activities, Show Apps) in a headless GNOME Shell 50
                      # of its own: own D-Bus, settings and NEURON; the real session is untouched
+npm run e2e:power-cut  # the core's database survives power cuts: a VM is killed mid-write, 10 times
+                       # (needs KVM, qemu-system-x86, qemu-utils, xorriso, ovmf; see e2e/power-cut/run.mjs)
 ```
 
 ## Drop into your Electron + React project

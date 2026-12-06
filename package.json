@@ -12,6 +12,7 @@
     "test": "vitest run",
     "e2e": "npm run build && electron e2e/signin",
     "e2e:gnome": "npm run build && e2e/gnome/run.sh",
+    "e2e:power-cut": "node e2e/power-cut/run.mjs",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --linux deb"
   },

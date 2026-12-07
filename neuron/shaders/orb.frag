@@ -2,13 +2,23 @@
 #include <flutter/runtime_effect.glsl>
 
 // NEURON's orb on the phone's start-up screen: liquid bands flow inside a glass sphere and a
-// smoky aura ripples around it, in NEURON's cyan. uv runs from -1 to 1 across the square and
-// the sphere's radius is 0.62. uReach is how far out the aura may show: at 0.62 there is none,
-// and the screen grows it to 1.4 as the orb appears.
+// smoky aura ripples around it, in the theme's colours. uv runs from -1 to 1 across the square
+// and the sphere's radius is 0.62. uReach is how far out the aura may show: at 0.62 there is
+// none, and the screen grows it to 1.4 as the orb appears.
 
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uReach;
+// The sphere's colours from dark to bright, its lit rim and its highlight, then the aura's
+// smoke and its bright wisps.
+uniform vec3 uDeep;
+uniform vec3 uMid;
+uniform vec3 uLight;
+uniform vec3 uWhite;
+uniform vec3 uRim;
+uniform vec3 uShine;
+uniform vec3 uSmoke;
+uniform vec3 uWisp;
 
 out vec4 fragColor;
 
@@ -56,7 +66,7 @@ void main() {
     float shell = smoothstep(0.0, 0.06, d) * smoothstep(0.45, 0.10, d);
     float a = clamp(shell * (0.15 + 1.05 * wisps), 0.0, 1.0) + exp(-max(d, 0.0) * 18.0) * 0.30;
     a = clamp(a, 0.0, 1.0) * smoothstep(uReach, uReach - 0.04, r);
-    vec3 c = mix(vec3(0.06, 0.38, 0.50), vec3(0.75, 0.98, 1.0), smoothstep(0.45, 0.95, n) * 0.9);
+    vec3 c = mix(uSmoke, uWisp, smoothstep(0.45, 0.95, n) * 0.9);
     col = c * a;
     alpha = a;
   }
@@ -71,21 +81,19 @@ void main() {
     vec2 w = vec2(fbm3(p * 0.9 + vec2(0.0, t * 0.09)), fbm3(p * 0.9 + vec2(4.1, 1.7) - t * 0.08));
     float field = p.y * 0.9 + p.x * 0.35 + 1.7 * fbm3(p * 0.7 + 1.6 * w + vec2(t * 0.03, 0.0));
     float tone = clamp(0.55 + 1.3 * fbm3(p * 0.8 + 2.0 * w + 3.3), 0.0, 1.0);
-    vec3 deep = vec3(0.0, 0.15, 0.25), mid = vec3(0.09, 0.60, 0.78);
-    vec3 light = vec3(0.58, 0.93, 0.99), white = vec3(0.95, 1.0, 1.0);
-    vec3 c = mix(deep, mid, smoothstep(0.10, 0.55, tone));
-    c = mix(c, light, smoothstep(0.55, 0.90, tone) * 0.85);
+    vec3 c = mix(uDeep, uMid, smoothstep(0.10, 0.55, tone));
+    c = mix(c, uLight, smoothstep(0.55, 0.90, tone) * 0.85);
     float g = abs(fract(field * 4.2) - 0.5);
     float mask = smoothstep(-0.10, 0.25, fbm3(p * 0.55 - w * 1.3 + 7.0));
     float lines = smoothstep(0.21, 0.13, g) * mask;
     float broad = smoothstep(0.43, 0.475, abs(fract(field * 1.1 + 0.2) - 0.5));
-    c = mix(c, white, clamp(lines + broad, 0.0, 1.0));
+    c = mix(c, uWhite, clamp(lines + broad, 0.0, 1.0));
     float shimmer = smoothstep(0.03, 0.0, abs(noise(p * 3.5 + vec2(t * 0.2, -t * 0.15)))) * 0.18;
-    c = mix(c, white, shimmer);
+    c = mix(c, uWhite, shimmer);
     c *= 0.55 + 0.45 * z;
-    c += vec3(0.30, 0.85, 1.0) * pow(1.0 - z, 3.0) * 0.45;
+    c += uRim * pow(1.0 - z, 3.0) * 0.45;
     vec2 hl = q - vec2(-0.40, 0.45);
-    c += vec3(0.9, 1.0, 1.0) * exp(-dot(hl, hl) * 14.0) * 0.22;
+    c += uShine * exp(-dot(hl, hl) * 14.0) * 0.22;
     float edge = smoothstep(R + 0.004, R - 0.004, r);
     col = mix(col, c, edge);
     alpha = mix(alpha, 1.0, edge);

@@ -143,6 +143,13 @@ class _Orb extends CustomPainter {
       ..setFloat(1, area.height)
       ..setFloat(2, seconds)
       ..setFloat(3, reach);
+    var i = 4;
+    for (final colour in cyanOrb.all) {
+      shader
+        ..setFloat(i++, colour.r)
+        ..setFloat(i++, colour.g)
+        ..setFloat(i++, colour.b);
+    }
     canvas.drawRect(Offset.zero & area, Paint()..shader = shader);
   }
 

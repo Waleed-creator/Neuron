@@ -24,6 +24,37 @@ const systemBars = SystemUiOverlayStyle(
   systemNavigationBarIconBrightness: Brightness.light,
 );
 
+/// The colours of NEURON's orb (shaders/orb.frag): the sphere from dark to bright, its lit rim
+/// and highlight, then the aura's smoke and bright wisps.
+class OrbColours {
+  const OrbColours({
+    required this.deep,
+    required this.mid,
+    required this.light,
+    required this.white,
+    required this.rim,
+    required this.shine,
+    required this.smoke,
+    required this.wisp,
+  });
+
+  final Color deep, mid, light, white, rim, shine, smoke, wisp;
+
+  /// In the order the shader takes them.
+  List<Color> get all => [deep, mid, light, white, rim, shine, smoke, wisp];
+}
+
+const cyanOrb = OrbColours(
+  deep: Color(0xFF002640),
+  mid: Color(0xFF1799C7),
+  light: Color(0xFF94EDFC),
+  white: Color(0xFFF2FFFF),
+  rim: Color(0xFF4DD9FF),
+  shine: Color(0xFFE6FFFF),
+  smoke: Color(0xFF0F6180),
+  wisp: Color(0xFFBFFAFF),
+);
+
 final neuronTheme = ThemeData(
   useMaterial3: true,
   brightness: Brightness.dark,

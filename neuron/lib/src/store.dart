@@ -2,11 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'look.dart';
 import 'session.dart';
 
 /// What the phone keeps between starts, encrypted with a key of its own in the Android
 /// Keystore (flutter_secure_storage): the paired Hub, and the Hub's last answers, shown while
-/// the Hub cannot be reached.
+/// the Hub cannot be reached; and the look the phone shows.
 class Store {
   const Store();
 
@@ -26,5 +27,21 @@ class Store {
 
   Future<void> saveSnapshot(Map<String, dynamic> snapshot) => _storage.write(key: 'snapshot', value: jsonEncode(snapshot));
 
-  Future<void> clear() => _storage.deleteAll();
+  /// The look this phone shows: Cyan until one is chosen, or when it cannot be read.
+  Future<Palette> palette() async {
+    try {
+      return await _storage.read(key: 'theme') == 'laal' ? Palette.laal : Palette.cyan;
+    } catch (_) {
+      return Palette.cyan;
+    }
+  }
+
+  Future<void> savePalette(Palette palette) => _storage.write(key: 'theme', value: palette.name);
+
+  /// Forgets the Hub and all it said; the phone keeps its look.
+  Future<void> clear() async {
+    final theme = await _storage.read(key: 'theme');
+    await _storage.deleteAll();
+    if (theme != null) await _storage.write(key: 'theme', value: theme);
+  }
 }

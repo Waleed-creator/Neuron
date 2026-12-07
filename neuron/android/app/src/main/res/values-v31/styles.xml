@@ -8,6 +8,11 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
     </style>
+    <!-- The same in black, once Laal is chosen (MainActivity.kt, Android 13 and later). -->
+    <style name="LaunchThemeLaal" parent="LaunchTheme">
+        <item name="android:windowSplashScreenBackground">@color/splash_background_laal</item>
+        <item name="android:navigationBarColor">@color/splash_background_laal</item>
+    </style>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:navigationBarColor">@color/splash_background</item>

@@ -50,10 +50,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     // on the whole display, so the orb sits in the middle of what the eye sees.
     final display = View.of(context).display;
     final middle = display.size.height / display.devicePixelRatio / 2;
+    final look = context.look;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemBars,
+      value: systemBars(look),
       child: Scaffold(
-        backgroundColor: bg,
+        backgroundColor: look.bg,
         body: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
           duration: const Duration(milliseconds: 350),
@@ -61,24 +62,24 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           child: LayoutBuilder(
             builder: (context, box) => Stack(
               children: [
-                Positioned.fill(child: CustomPaint(painter: _Backdrop(middle))),
+                Positioned.fill(child: CustomPaint(painter: _Backdrop(middle, look))),
                 if (shader != null)
                   Positioned(
                     left: (box.maxWidth - _Orb.size) / 2,
                     top: middle - _Orb.size / 2,
                     child: SizedBox.square(
                       dimension: _Orb.size,
-                      child: CustomPaint(painter: _Orb(shader, _clock, still: still)),
+                      child: CustomPaint(painter: _Orb(shader, _clock, still: still, colours: look.orb)),
                     ),
                   ),
                 Positioned(
                   left: 0,
                   right: 0,
                   top: middle + 153,
-                  child: const Text(
+                  child: Text(
                     'SECURING YOUR SESSION…',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: muted, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
+                    style: TextStyle(color: look.muted, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
                   ),
                 ),
               ],
@@ -90,19 +91,20 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 }
 
-/// NEURON's background with the desktop's faint 44-px grid and a soft cyan glow in the middle.
+/// NEURON's background with the desktop's faint 44-px grid and a soft glow in the middle.
 class _Backdrop extends CustomPainter {
-  const _Backdrop(this.middle);
+  const _Backdrop(this.middle, this.look);
 
   /// How far down the middle of the display is.
   final double middle;
+  final Look look;
 
   @override
   void paint(Canvas canvas, Size size) {
     final centre = Offset(size.width / 2, middle);
-    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+    canvas.drawRect(Offset.zero & size, Paint()..color = look.bg);
     final grid = Paint()
-      ..color = const Color(0x0F8CAFDC)
+      ..color = look.grid
       ..strokeWidth = 1;
     const step = 44.0;
     for (var x = centre.dx % step; x < size.width; x += step) {
@@ -114,17 +116,17 @@ class _Backdrop extends CustomPainter {
     canvas.drawCircle(
       centre,
       260,
-      Paint()..shader = ui.Gradient.radial(centre, 260, const [Color(0x295EE6F5), Color(0x0D5EE6F5), Color(0x005EE6F5)], const [0, .4, 1]),
+      Paint()..shader = ui.Gradient.radial(centre, 260, [look.glow.withAlpha(0x29), look.glow.withAlpha(0x0D), look.glow.withAlpha(0)], const [0, .4, 1]),
     );
   }
 
   @override
-  bool shouldRepaint(_Backdrop oldDelegate) => oldDelegate.middle != middle;
+  bool shouldRepaint(_Backdrop oldDelegate) => oldDelegate.middle != middle || oldDelegate.look != look;
 }
 
 /// The orb, redrawn on every tick of [clock].
 class _Orb extends CustomPainter {
-  _Orb(this.shader, this.clock, {required this.still}) : super(repaint: clock);
+  _Orb(this.shader, this.clock, {required this.still, required this.colours}) : super(repaint: clock);
 
   /// Logical pixels; the sphere is 0.62 of half of it (93).
   static const size = 300.0;
@@ -132,6 +134,7 @@ class _Orb extends CustomPainter {
   final ui.FragmentShader shader;
   final ValueNotifier<Duration> clock;
   final bool still;
+  final OrbColours colours;
 
   @override
   void paint(Canvas canvas, Size area) {
@@ -144,7 +147,7 @@ class _Orb extends CustomPainter {
       ..setFloat(2, seconds)
       ..setFloat(3, reach);
     var i = 4;
-    for (final colour in cyanOrb.all) {
+    for (final colour in colours.all) {
       shader
         ..setFloat(i++, colour.r)
         ..setFloat(i++, colour.g)
@@ -154,5 +157,5 @@ class _Orb extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Orb oldDelegate) => oldDelegate.still != still || oldDelegate.shader != shader;
+  bool shouldRepaint(_Orb oldDelegate) => oldDelegate.still != still || oldDelegate.shader != shader || oldDelegate.colours != colours;
 }

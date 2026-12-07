@@ -30,5 +30,10 @@ class KeystoreKey implements DeviceKey {
   Future<void> delete() => _channel.invokeMethod<void>('deleteKey');
 }
 
+/// Android's own start-up splash takes [palette]'s background ('cyan' or 'laal') from the
+/// app's next start, on Android 13 and later (MainActivity.kt). Older phones keep Cyan's,
+/// which is near black too.
+Future<void> splashLook(String palette) => _channel.invokeMethod<void>('splashTheme', palette).catchError((Object _) {});
+
 /// The phone's maker and model, the name the Hub lists it by ("OPPO CPH2219").
 Future<String> phoneName() async => await _channel.invokeMethod<String>('name') ?? 'Android phone';

@@ -25,6 +25,14 @@ class MainActivity : FlutterActivity() {
                     "sign" -> result.success(DeviceKey.sign(call.argument<ByteArray>("data")!!))
                     "deleteKey" -> result.success(DeviceKey.delete())
                     "name" -> result.success("${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}")
+                    // The look's background for Android's own splash; Android keeps it for the
+                    // app's next starts (Android 13 and later; lib/src/device_key.dart).
+                    "splashTheme" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            splashScreen.setSplashScreenTheme(if (call.arguments == "laal") R.style.LaunchThemeLaal else R.style.LaunchTheme)
+                        }
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {

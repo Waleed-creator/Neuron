@@ -60,7 +60,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
           content: Text(body),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
-            FilledButton(style: FilledButton.styleFrom(backgroundColor: bad), onPressed: () => Navigator.pop(context, true), child: Text(action)),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: bad, foregroundColor: onBad), onPressed: () => Navigator.pop(context, true), child: Text(action)),
           ],
         ),
       ) ??
@@ -88,7 +88,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-            if (_working) const LinearProgressIndicator(color: accent, backgroundColor: surface2),
+            if (_working) LinearProgressIndicator(color: context.look.accent, backgroundColor: context.look.surface2),
             if (_problem != null) ...[const SizedBox(height: 12), Notice(_problem!, problem: true)],
             const SectionTitle('Phones'),
             if (_devices != null)
@@ -103,7 +103,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             ? 'Waiting for approval'
                             : 'Paired ${dayTime(device['pairedAt'] as String)}'
                                 '${device['lastSeenAt'] == null ? '' : ' · last connected ${dayTime(device['lastSeenAt'] as String)}'}',
-                        style: const TextStyle(color: muted),
+                        style: TextStyle(color: context.look.muted),
                       ),
                       trailing: device['current'] == true ? null : TextButton(onPressed: _working ? null : () => _remove(device), child: const Text('Remove')),
                     ),
@@ -115,7 +115,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               onPressed: _working ? null : _unpairThis,
               icon: const Icon(Icons.link_off),
               label: const Text('Unpair this phone'),
-              style: OutlinedButton.styleFrom(foregroundColor: bad, side: const BorderSide(color: line), minimumSize: const Size.fromHeight(48)),
+              style: OutlinedButton.styleFrom(foregroundColor: bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(48)),
             ),
           ]),
         ),

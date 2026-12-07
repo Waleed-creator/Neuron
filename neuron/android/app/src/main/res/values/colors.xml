@@ -3,4 +3,6 @@
     <color name="ic_launcher_background">#000000</color>
     <!-- NEURON's background (the desktop's bg colour), behind the start-up orb. -->
     <color name="splash_background">#070B12</color>
+    <!-- Laal's background (black), for the splash once Laal is chosen (Android 13 and later). -->
+    <color name="splash_background_laal">#000000</color>
 </resources>

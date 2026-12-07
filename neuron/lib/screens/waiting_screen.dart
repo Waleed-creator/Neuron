@@ -57,15 +57,15 @@ class _WaitingScreenState extends State<WaitingScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Icon(Icons.phonelink_lock, size: 56, color: holo),
+              Icon(Icons.phonelink_lock, size: 56, color: context.look.holo),
               const SizedBox(height: 20),
-              const Text('Waiting for approval', textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: text)),
+              Text('Waiting for approval', textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: context.look.text)),
               const SizedBox(height: 10),
               Text(
                 'Open NEURON on a phone that is already paired with ${widget.session.paired.hubName} and approve '
                 '"${widget.session.paired.deviceName}". This asks again every few seconds.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: muted, fontSize: 15, height: 1.5),
+                style: TextStyle(color: context.look.muted, fontSize: 15, height: 1.5),
               ),
               const SizedBox(height: 24),
               if (!_reachable) const Notice("Can't reach the Hub right now. Still trying.", problem: true, icon: Icons.cloud_off),

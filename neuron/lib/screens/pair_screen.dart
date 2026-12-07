@@ -80,16 +80,16 @@ class _PairScreenState extends State<PairScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Pair with NEURON', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: text)),
+              Text('Pair with NEURON', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: context.look.text)),
               const SizedBox(height: 8),
-              const Text('On the computer, open NEURON, then Devices, then Show a pairing code. Point the camera at the code.',
-                  style: TextStyle(color: muted, fontSize: 15, height: 1.5)),
+              Text('On the computer, open NEURON, then Devices, then Show a pairing code. Point the camera at the code.',
+                  style: TextStyle(color: context.look.muted, fontSize: 15, height: 1.5)),
               const SizedBox(height: 20),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: DecoratedBox(
-                    decoration: BoxDecoration(border: Border.all(color: line)),
+                    decoration: BoxDecoration(border: Border.all(color: context.look.line)),
                     child: MobileScanner(
                       controller: _scanner,
                       onDetect: _found,
@@ -101,7 +101,7 @@ class _PairScreenState extends State<PairScreen> {
                                 ? 'NEURON needs the camera to read the pairing code. Allow it in the phone\'s settings.'
                                 : 'The camera did not start: ${error.errorCode.name}.',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: muted),
+                            style: TextStyle(color: context.look.muted),
                           ),
                         ),
                       ),
@@ -110,7 +110,7 @@ class _PairScreenState extends State<PairScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (_busy) const LinearProgressIndicator(color: accent, backgroundColor: surface2),
+              if (_busy) LinearProgressIndicator(color: context.look.accent, backgroundColor: context.look.surface2),
               if (_message != null) ...[const SizedBox(height: 12), Notice(_message!, problem: _problem)],
             ]),
           ),

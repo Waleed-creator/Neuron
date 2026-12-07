@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react'
 import phoneShader from '../../neuron/shaders/orb.frag?raw'
 
 // NEURON's orb: the phone's shader (neuron/shaders/orb.frag) turned into WebGL, so the desktop
-// and the phone always show the same orb. Its colours are styles.css's --orb-* values. It runs
+// and the phone always show the same orb. Its colours are the theme's --orb-* values. It runs
 // on the page's 30-frame clock, which stops while NEURON is hidden (lib/visibility.ts), and it
 // slows to a stop while nobody uses NEURON (lib/idle.ts); with reduced motion it stands still.
 // Without WebGL the box stays empty.
@@ -51,8 +51,11 @@ export default function Orb({size=300}:{size?:number}){
     gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0)
     gl.uniform2f(gl.getUniformLocation(p,'uSize'),cv.width,cv.height)
     gl.uniform1f(gl.getUniformLocation(p,'uReach'),1.4)
-    const css=getComputedStyle(document.documentElement)
-    for(const c of COLOURS)gl.uniform3fv(gl.getUniformLocation(p,'u'+c[0].toUpperCase()+c.slice(1)),rgb(css.getPropertyValue('--orb-'+c)))
+    const colour=()=>{
+      const css=getComputedStyle(document.documentElement)
+      for(const c of COLOURS)gl.uniform3fv(gl.getUniformLocation(p,'u'+c[0].toUpperCase()+c.slice(1)),rgb(css.getPropertyValue('--orb-'+c)))
+    }
+    colour()
     const uTime=gl.getUniformLocation(p,'uTime'),still=matchMedia('(prefers-reduced-motion:reduce)').matches
     const root=document.documentElement,idle=()=>root.classList.contains('neuron-idle')
     let raf=0,last=0,clock=0,speed=1
@@ -73,9 +76,12 @@ export default function Orb({size=300}:{size?:number}){
       last=0;raf=requestAnimationFrame(draw)
     })
     wake.observe(root,{attributes:true,attributeFilter:['class']})
+    // A new theme: new colours at once, also on an orb that stands still.
+    const recolour=()=>{colour();if(!raf)gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+    addEventListener('neuron-theme',recolour)
     // The first frame is drawn at once: NEURON's window may appear right after (App.tsx, main.js).
     draw(performance.now())
-    return()=>{wake.disconnect();cancelAnimationFrame(raf);gl.getExtension('WEBGL_lose_context')?.loseContext()}
+    return()=>{removeEventListener('neuron-theme',recolour);wake.disconnect();cancelAnimationFrame(raf);gl.getExtension('WEBGL_lose_context')?.loseContext()}
   },[size])
   return <canvas ref={ref} className="orb" style={{width:size,height:size}} aria-hidden/>
 }

@@ -1,7 +1,7 @@
 // End-to-end test of NEURON's sign-in flow: the real core bundle, the real preload and
 // core-ipc.js, and the built page in a hidden window, all in a temporary folder of their
 // own. Nothing touches the user's NEURON. Run with `npm run e2e` (needs the Electron binary).
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -124,8 +124,12 @@ app.whenReady().then(async () => {
   // system's focus, so :focus-visible would not match; DevTools' focus emulation stands in.
   wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   check(await js("document.activeElement?.classList.contains('holo')"), 'the core has the keyboard when the home appears');
+  // The home tells the main process whether something is open on it (the wallpaper waits).
+  const homeSays = []; ipcMain.on('neuron:home-clear', (_event, clear) => homeSays.push(clear));
   // The core's orb is lit: brighter than it is at rest (styles.css .holo .orb).
   const orbLit = "(h => +(getComputedStyle(h.querySelector('.orb')).filter.match(/brightness\\(([\\d.]+)\\)/) || [])[1] > 1.1)";
+  // The middle of the core's sphere: only the orb is drawn there, nothing shows through.
+  const orbBox = () => js("(r => ({ x: Math.round(r.x + r.width / 2) - 20, y: Math.round(r.y + r.height / 2) - 20, width: 40, height: 40 }))(document.querySelector('.holo .orb').getBoundingClientRect())");
   const press = (keyCode, char) => { wc.sendInputEvent({ type: 'keyDown', keyCode }); if (char) wc.sendInputEvent({ type: 'char', keyCode: char }); wc.sendInputEvent({ type: 'keyUp', keyCode }); };
   const clickCore = async () => { const r = JSON.parse(await js("JSON.stringify(document.querySelector('.holo').getBoundingClientRect())")); const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); wc.sendInputEvent({ type: 'mouseMove', x, y }); wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); };
   // Opened from the keyboard: the first node has the keyboard, lit without a box around it.
@@ -135,6 +139,7 @@ app.whenReady().then(async () => {
   check(await js(`${orbLit}(document.querySelector('.holo'))`), 'the core stays lit while the ring is open');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
   check(!(await js("!!document.querySelector('.ring')")) && (await js("document.activeElement?.classList.contains('holo')")), 'Esc closes the ring and gives the keyboard back to the core');
+  check(homeSays.join() === 'false,true', `the home tells NEURON when the ring opens and when it is clear again (${homeSays.join()})`);
   // Opened with the mouse: no node is lit; an arrow key moves onto the first one.
   await clickCore(); await wait(450);
   check(await js("document.activeElement?.classList.contains('ring') && getComputedStyle(document.activeElement).outlineStyle === 'none' && !document.querySelector('.ring .node:focus')"), 'opened with the mouse, no node is lit'); await shot('9-ring.png');
@@ -149,6 +154,29 @@ app.whenReady().then(async () => {
   check(await js("window.__fade.some((o) => o > 0.05 && o < 0.95)"), 'after NEURON was hidden, the ring still opens with its animation (nodes do not pop in)');
   await ringNode('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
+  // Themes: Cyan at first; Laal recolours everything at once, the orb too, and is kept.
+  const themeButtons = () => js("[...document.querySelectorAll('.themes .theme')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()");
+  const looks = (theme, background) => js(`document.documentElement.dataset.theme === '${theme}' && getComputedStyle(document.body).backgroundColor === '${background}'`);
+  // The orb's average colour (the bitmap is blue, green, red, alpha).
+  const orbColour = async () => {
+    const px = (await wc.capturePage(await orbBox())).toBitmap(), sum = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += px[i + c];
+    const [b, g, r] = sum.map((v) => Math.round(v / (px.length / 4)));
+    return { r, g, b };
+  };
+  const toldMain = []; ipcMain.on('neuron:theme', (_event, theme) => toldMain.push(theme));
+  const cyanOrb = await orbColour();
+  check((await themeButtons()) === 'Cyan*,Laal' && cyanOrb.b > cyanOrb.r + 30, `Settings offers Cyan and Laal, Cyan chosen at first, and the orb is cyan (${JSON.stringify(cyanOrb)})`);
+  await click('Laal'); await wait(300);
+  const laalOrb = await orbColour();
+  check((await looks('laal', 'rgb(0, 0, 0)')) && (await themeButtons()) === 'Cyan,Laal*' && laalOrb.r > laalOrb.b + 30, `choosing Laal turns NEURON black and red at once, the orb too (${JSON.stringify(laalOrb)})`);
+  check(toldMain.join() === 'laal', 'and tells the main process, for the window colour and the wallpaper'); await shot('8-settings-laal.png');
+  await open(); check(await onHome() && (await looks('laal', 'rgb(0, 0, 0)')), 'Laal is kept when NEURON opens again');
+  await ringNode('Settings'); await until('Account');
+  check((await themeButtons()) === 'Cyan,Laal*', 'and Settings shows Laal chosen');
+  await click('Cyan'); await wait(300);
+  const backOrb = await orbColour();
+  check((await looks('cyan', 'rgb(7, 11, 18)')) && (await themeButtons()) === 'Cyan*,Laal' && backOrb.b > backOrb.r + 30 && toldMain.join() === 'laal,cyan', `choosing Cyan brings the first look back (${JSON.stringify(backOrb)})`);
   await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
   check(!(await js("!!document.querySelector('.panel')")) && (await js("!!document.querySelector('.ring')")), 'Esc closes the panel and shows the ring again');
   // Security: a new key at any time.
@@ -253,9 +281,9 @@ app.whenReady().then(async () => {
   // Idle CPU: 8 s without input and every loop of the home stands still.
   const running = () => js("document.getAnimations().filter(a => a.playState === 'running').length");
   // The core's orb runs on WebGL, not as an animation: it moves when the middle of its sphere
-  // looks different 300 ms later (only the orb is drawn there, nothing shows through).
+  // looks different 300 ms later.
   const orbMoves = async () => {
-    const box = await js("(r => ({ x: Math.round(r.x + r.width / 2) - 20, y: Math.round(r.y + r.height / 2) - 20, width: 40, height: 40 }))(document.querySelector('.holo .orb').getBoundingClientRect())");
+    const box = await orbBox();
     const before = (await wc.capturePage(box)).toBitmap(); await wait(300);
     return !before.equals((await wc.capturePage(box)).toBitmap());
   };

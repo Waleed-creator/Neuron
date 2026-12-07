@@ -1,6 +1,7 @@
 import {useState,ReactNode} from 'react'
 import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
 import Orb from './Orb'
+import {themeColour} from '../lib/theme'
 
 export const ease=[.2,.8,.2,1] as const
 export const stagger:Variants={hidden:{},show:{transition:{staggerChildren:.07,delayChildren:.2}}}
@@ -66,14 +67,15 @@ export function Field({label,value,onChange,type='text',error,auto}:{label:strin
 
 export const score=(v:string)=>[v.length>=10,/\d/.test(v),/[^\w\s]/.test(v),/[a-z]/.test(v)&&/[A-Z]/.test(v)].filter(Boolean).length
 export function Strength({v}:{v:string}){
-  const s=score(v),col=['#F87171','#F87171','#FBBF24','#38D5F0','#34D399'][s]
-  return <div className="str">{[0,1,2,3].map(i=><motion.i key={i} animate={{background:i<s?col:'rgba(140,175,220,.14)',boxShadow:i<s?`0 0 8px ${col}66`:'0 0 0 rgba(0,0,0,0)'}}/>)}<span style={{color:col}}>{['','Weak','Fair','Good','Strong'][s]}</span></div>}
+  const s=score(v),col=themeColour(['--er','--er','--warn','--pw-good','--ok'][s])
+  return <div className="str">{[0,1,2,3].map(i=><motion.i key={i} animate={{background:i<s?col:themeColour('--track'),boxShadow:i<s?`0 0 8px ${col}66`:'0 0 0 rgba(0,0,0,0)'}}/>)}<span style={{color:col}}>{['','Weak','Fair','Good','Strong'][s]}</span></div>}
 
 export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;children:ReactNode;error?:string}){
+  const acc=themeColour('--acc')
   return(<motion.div variants={rise}>
     <div className="chk" role="checkbox" aria-checked={on} tabIndex={0} onClick={()=>set(!on)} onKeyDown={e=>(e.key===' '||e.key==='Enter')&&(e.preventDefault(),set(!on))}>
-      <motion.span className="box" animate={{background:on?'#38D5F0':'rgba(0,0,0,0)',borderColor:on?'#38D5F0':'#8C9AB0',boxShadow:on?'0 0 12px rgba(56,213,240,.5)':'0 0 0 rgba(0,0,0,0)'}}>
-        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke="#04121A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0}} transition={{duration:.25}}/></svg>
+      <motion.span className="box" animate={{background:on?acc:'rgba(0,0,0,0)',borderColor:on?acc:themeColour('--mu'),boxShadow:on?`0 0 12px ${acc}80`:'0 0 0 rgba(0,0,0,0)'}}>
+        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke={themeColour('--on-acc')} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0}} transition={{duration:.25}}/></svg>
       </motion.span><span>{children}</span></div>
     <AnimatePresence>{error&&<motion.p className="ferr" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}>{error}</motion.p>}</AnimatePresence>
   </motion.div>)}

@@ -97,6 +97,9 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
   const closeRing=()=>{setRing(false);focusCore()}
   const choose=(m:Module)=>{setRing(false);if(m.run)m.run(actions);else setActive(m)}
   const closePanel=(byKeyboard:boolean)=>{setActive(null);setRingByKeyboard(byKeyboard);setRing(true)}
+  // NEURON's wallpaper picture waits until nothing is open over the core (main.js).
+  const clear=!ring&&!active&&!palette
+  useEffect(()=>{window.neuron?.homeClear(clear)},[clear])
   return(<main className="home">
     {/* A click on the empty home closes the ring. */}
     <div className="backdrop" onClick={()=>ring&&closeRing()}/>

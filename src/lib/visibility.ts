@@ -14,6 +14,8 @@ declare global {
       sceneChanged(scene: string): void
       ready(): void
       lockScreen(): void
+      homeClear(clear: boolean): void
+      themeChanged(theme: string): void
       core: import('./core').CoreBridge
     }
   }

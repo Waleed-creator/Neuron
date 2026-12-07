@@ -20,6 +20,14 @@ contextBridge.exposeInMainWorld('neuron', {
   lockScreen() {
     ipcRenderer.send('neuron:lock');
   },
+  // Whether the home is clear (no ring, panel or search open): the wallpaper waits for it.
+  homeClear(clear) {
+    ipcRenderer.send('neuron:home-clear', Boolean(clear));
+  },
+  // The theme was changed in Settings ('cyan' or 'laal').
+  themeChanged(theme) {
+    ipcRenderer.send('neuron:theme', String(theme));
+  },
   // The NEURON core: household setup and sign in. The session token stays in the main
   // process; the page only gets the user and the answers.
   core: {

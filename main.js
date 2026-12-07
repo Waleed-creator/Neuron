@@ -42,7 +42,8 @@ let allowQuit = false;
 let visibility = 'visible';
 let wallpaperTimer = null;
 let wallpaperDue = 0;
-let wallpaperPending = false; // a picture is due, but NEURON was not on screen to take it
+let wallpaperPending = false; // a picture is due, but NEURON was not on screen or its home not clear
+let homeBusy = false; // the ring, a panel or the search is open on the home (preload homeClear)
 let scene = null; // the page's current screen (see preload sceneChanged)
 let hangTimer = null;
 let rendererCrashes = [];
@@ -135,6 +136,18 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('neuron:lock', () => openDetached('loginctl', ['lock-session']));
   ipcMain.on('neuron:scene', (_event, name) => {
     scene = String(name);
+    homeBusy = false; // a new screen: nothing of the home is open any more
+    scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+  });
+  // The wallpaper never shows the ring, a panel or the search: it waits for a clear home.
+  ipcMain.on('neuron:home-clear', (_event, clear) => {
+    homeBusy = !clear;
+    if (clear && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+  });
+  // A new theme (Settings): the window's own colour follows it, and the wallpaper picture is
+  // taken again once the home is clear. The start-up picture follows at NEURON's next start.
+  ipcMain.on('neuron:theme', (_event, theme) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(theme === 'laal' ? '#000000' : '#070B12');
     scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
 }
@@ -313,8 +326,8 @@ function writeFileAtomic(file, data) {
 
 async function saveWallpaper() {
   if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || allowQuit) return;
-  if (visibility !== 'visible') {
-    wallpaperPending = true; // taken once NEURON is back on screen
+  if (visibility !== 'visible' || homeBusy) {
+    wallpaperPending = true; // taken once NEURON is back on screen and its home is clear
     return;
   }
   try {

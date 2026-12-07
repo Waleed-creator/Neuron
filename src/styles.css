@@ -44,8 +44,9 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 .eyebrow{font:500 11px var(--m);letter-spacing:.2em;color:var(--tx);text-transform:uppercase;margin-bottom:14px}
 .eyebrow::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--acc);margin-right:10px;transform:translateY(-1px)}
 .mono{font-family:var(--m)}
-/* The robot logo is a hologram: its lines take this colour; the glow is static (cheap). */
-.logo{color:var(--holo);filter:drop-shadow(0 0 10px rgba(94,230,245,.35))}
+/* A screen's logo: the orb's sphere fills the box, its aura spills over and lets clicks through. */
+.orblogo{position:relative;flex:none}
+.orblogo .orb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 /* welcome */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center}
 /* Start-up screen: NEURON's orb, the text just under its aura, as on the phone. */

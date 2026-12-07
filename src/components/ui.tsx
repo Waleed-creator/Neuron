@@ -1,5 +1,6 @@
 import {useState,ReactNode} from 'react'
 import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
+import Orb from './Orb'
 
 export const ease=[.2,.8,.2,1] as const
 export const stagger:Variants={hidden:{},show:{transition:{staggerChildren:.07,delayChildren:.2}}}
@@ -26,24 +27,10 @@ const P:Record<string,string>={
 export const Icon=({n,s=20}:{n:string;s?:number})=>(
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]}/></svg>)
 
-/* ───────── NEURON logo: the robot from the app icon, drawn as a hologram ───────── */
-// Lines in the hologram colour (CSS `color` of .logo), a faint glass face, a lit visor with
-// dark eyes: the same robot as the app icon, made for the dark theme.
-const VOID='#070B12'
-export function NeuronLogo({size=120}:{size?:number}){
-  return(
-  <svg className="logo" width={size} height={size*.8} viewBox="0 0 130 104" fill="none" role="img" aria-label="NEURON">
-    <g stroke="currentColor" strokeWidth="4" strokeLinecap="round"><path d="M47 22V12M83 22V12"/></g>
-    <circle cx="47" cy="8.5" r="5" fill="currentColor" fillOpacity=".15" stroke="currentColor" strokeWidth="3"/>
-    <circle cx="83" cy="8.5" r="5" fill="currentColor" fillOpacity=".15" stroke="currentColor" strokeWidth="3"/>
-    <rect x="5" y="46" width="22" height="26" rx="11" fill="currentColor" fillOpacity=".1" stroke="currentColor" strokeWidth="5"/>
-    <rect x="103" y="46" width="22" height="26" rx="11" fill="currentColor" fillOpacity=".1" stroke="currentColor" strokeWidth="5"/>
-    <rect x="17" y="21" width="96" height="78" rx="39" fill="currentColor" fillOpacity=".08" stroke="currentColor" strokeWidth="6"/>
-    <rect x="33" y="40" width="64" height="38" rx="19" fill="currentColor"/>
-    <circle cx="53" cy="54" r="5" fill={VOID}/><circle cx="77" cy="54" r="5" fill={VOID}/>
-    <g stroke={VOID} strokeWidth="2.6" strokeLinecap="round"><path d="M55 73v-4M59.4 73v-7M63.8 73v-10M68.2 73v-6M72.6 73v-8M77 73v-4"/></g>
-  </svg>)}
-export const Logo=NeuronLogo
+/* ───────── NEURON's orb as a screen's logo ───────── */
+// The sphere fills the box the logo takes; its aura spills over it without moving anything.
+export const OrbLogo=({size}:{size:number})=>(
+  <div className="orblogo" style={{width:size,height:size}}><Orb size={Math.round(size/.62)}/></div>)
 
 
 /* ───────── Glass card ───────── */
@@ -95,7 +82,7 @@ export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;
 export function AuthLayout({children}:{children:ReactNode}){
   return(<Screen>
     <div className="auth">
-      <NeuronLogo size={76}/>
+      <OrbLogo size={64}/>
       {children}
     </div>
   </Screen>)}

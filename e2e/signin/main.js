@@ -83,6 +83,7 @@ app.whenReady().then(async () => {
   const circuits = () => js("document.querySelector('canvas.cosmos').toDataURL()");
   const firstCircuits = await circuits();
   check(await until('Get Started'), 'first run shows Welcome');
+  check(await js("!!document.querySelector('.welcome .orblogo canvas.orb') && !document.querySelector('svg.logo')"), "Welcome's logo is NEURON's orb");
   await shot('0-welcome.png');
   check(Date.now() - opened >= 800, `the start-up screen stays at least 0.8 s (${Date.now() - opened} ms)`);
   await open(); await until('Securing your session');

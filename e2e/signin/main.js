@@ -17,6 +17,8 @@ process.env.NEURON_CORE_SOCKET = socket;
 const sessionFile = path.join(work, 'session');
 app.setPath('userData', path.join(work, 'profile'));
 app.disableHardwareAcceleration();
+// WebGL from Chromium's software renderer, so the start-up screen's orb is really drawn.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 const { createCoreIpc } = require(path.join(repo, 'core-ipc.js'));
 const { coreRequest } = require(path.join(repo, 'core-client.js'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -73,6 +75,11 @@ app.whenReady().then(async () => {
   const opened = Date.now();
   check(await until('Securing your session'), 'start shows "Securing your session" first');
   await wait(300); fs.writeFileSync(path.join(work, 'shots', '0-loading.png'), (await wc.capturePage()).toPNG());
+  // The orb is drawn: the middle of its box is bright, not the dark background behind it.
+  const orbMiddle = await js("(r => r && { x: Math.round(r.x + r.width / 2) - 4, y: Math.round(r.y + r.height / 2) - 4, width: 8, height: 8 })(document.querySelector('canvas.orb')?.getBoundingClientRect())");
+  const orbPixels = orbMiddle ? (await wc.capturePage(orbMiddle)).toBitmap() : Buffer.alloc(0);
+  const orbLight = orbPixels.length ? orbPixels.reduce((sum, v, i) => (i % 4 === 3 ? sum : sum + v), 0) / (orbPixels.length * 3 / 4) : 0;
+  check(orbLight > 80, `the start-up screen shows NEURON's orb (brightness ${Math.round(orbLight)} in its middle)`);
   const circuits = () => js("document.querySelector('canvas.cosmos').toDataURL()");
   const firstCircuits = await circuits();
   check(await until('Get Started'), 'first run shows Welcome');

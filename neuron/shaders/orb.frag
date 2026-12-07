@@ -1,10 +1,11 @@
 #version 460 core
 #include <flutter/runtime_effect.glsl>
 
-// NEURON's orb on the phone's start-up screen: liquid bands flow inside a glass sphere and a
-// smoky aura ripples around it, in the theme's colours. uv runs from -1 to 1 across the square
-// and the sphere's radius is 0.62. uReach is how far out the aura may show: at 0.62 there is
-// none, and the screen grows it to 1.4 as the orb appears.
+// NEURON's orb: liquid bands flow inside a glass sphere and a smoky aura ripples around it, in
+// the theme's colours. The desktop draws this same file with WebGL (src/components/Orb.tsx
+// turns it into WebGL 1). uv runs from -1 to 1 across the square and the sphere's radius is
+// 0.62. uReach is how far out the aura may show: at 0.62 there is none, and the phone grows it
+// to 1.4 as the orb appears; the desktop shows it whole.
 
 uniform vec2 uSize;
 uniform float uTime;

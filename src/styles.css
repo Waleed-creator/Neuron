@@ -9,6 +9,9 @@
  --c1:#E6EDF7;--acc:#38D5F0;--halo:rgba(56,213,240,.22);--c2:#38D5F0;
  --tx:#E6EDF7;--mu:#8C9AB0;--ln:rgba(140,175,220,.16);--ln2:rgba(140,175,220,.08);
  --ok:#34D399;--warn:#FBBF24;--er:#F87171;
+ /* NEURON's orb (components/Orb.tsx), the same colours as the phone's (neuron/lib/src/look.dart). */
+ --orb-deep:#002640;--orb-mid:#1799C7;--orb-light:#94EDFC;--orb-white:#F2FFFF;
+ --orb-rim:#4DD9FF;--orb-shine:#E6FFFF;--orb-smoke:#0F6180;--orb-wisp:#BFFAFF;
  --f:'Manrope',system-ui,sans-serif;--d:'Space Grotesk',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,monospace}
 *{box-sizing:border-box;margin:0}
 html,body,#root{height:100%}
@@ -45,14 +48,9 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 .logo{color:var(--holo);filter:drop-shadow(0 0 10px rgba(94,230,245,.35))}
 /* welcome */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center}
-/* Start-up screen: the logo inside a slowly turning ring. Only a transform turns, which is
-   cheap for the GPU; with reduced motion the ring stands still. */
-.bootlogo{position:relative;display:grid;place-items:center;width:148px;height:148px}
-.bootlogo::before,.bootlogo::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
-.bootlogo::before{border-color:var(--ln)}
-.bootlogo::after{border-top-color:var(--acc);border-right-color:color-mix(in srgb,var(--acc) 35%,transparent);animation:spin 1.6s linear infinite}
-@media (prefers-reduced-motion:reduce){.bootlogo::after{animation:none}}
-.boottext{margin-top:22px;font:500 13px var(--m);letter-spacing:.14em;color:var(--mu);text-transform:uppercase}
+/* Start-up screen: NEURON's orb, the text just under its aura, as on the phone. */
+.orb{display:block}
+.boottext{margin-top:3px;font:500 13px var(--m);letter-spacing:.14em;color:var(--mu);text-transform:uppercase}
 .lead{font-family:var(--d);font-weight:600;font-size:clamp(40px,6.2vw,76px);line-height:1.02;letter-spacing:-.035em;margin-top:22px}
 .grad{background:linear-gradient(95deg,var(--holo) 0%,var(--acc) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 /* auth */

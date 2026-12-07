@@ -1,9 +1,10 @@
 import {Screen,NeuronLogo,Btn} from '../components/ui'
+import Orb from '../components/Orb'
 // While NEURON checks with its core who is signed in. It is also the picture GNOME shows
 // at the next login (main.js), so a new session never starts on an old screen.
 export function Securing(){
   return(<Screen><div className="welcome" role="status" aria-live="polite">
-    <div className="bootlogo"><NeuronLogo size={88}/></div>
+    <Orb/>
     <p className="boottext">Securing your session…</p>
   </div></Screen>)}
 

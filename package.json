@@ -52,6 +52,7 @@
     ],
     "files": [
       "main.js",
+      "boot-pictures.js",
       "core-client.js",
       "core-ipc.js",
       "preload.js",

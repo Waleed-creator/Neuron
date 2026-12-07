@@ -1,20 +1,42 @@
-// NEURON's two looks, Cyan and Laal, chosen in Settings. This computer keeps the choice in
-// NEURON's own profile (localStorage). styles.css holds both sets of colours and
-// <html data-theme> picks one; the orb and the background, which draw their own colours, read
-// them again on the 'neuron-theme' event.
+// NEURON's two looks, Light and Dark. Settings offers System (the default: the look the computer's
+// light or dark setting asks for, followed as it changes), Light or Dark. This computer keeps the
+// choice in NEURON's own profile (localStorage). styles.css holds both looks and <html data-theme>
+// picks one; the orb and the background, which draw their own colours, read them again on the
+// 'neuron-theme' event.
 
-export type Theme='cyan'|'laal'
-export const THEMES:Theme[]=['cyan','laal']
+export type Look='light'|'dark'
+export type Choice='system'|Look
+export const CHOICES:Choice[]=['system','light','dark']
 const KEY='neuron.theme'
 
-export const savedTheme=():Theme=>localStorage.getItem(KEY)==='laal'?'laal':'cyan'
+// Anything else saved (nothing yet, or NEURON 1.7's Cyan and Laal) means System.
+export const parseChoice=(saved:string|null):Choice=>saved==='light'||saved==='dark'?saved:'system'
+export const lookFor=(choice:Choice,systemDark:boolean):Look=>choice==='system'?(systemDark?'dark':'light'):choice
 
-export function applyTheme(theme:Theme){
-  document.documentElement.dataset.theme=theme
-  localStorage.setItem(KEY,theme)
+export const savedChoice=()=>parseChoice(localStorage.getItem(KEY))
+let media:MediaQueryList|undefined
+const system=()=>(media??=matchMedia('(prefers-color-scheme: dark)'))
+
+function show(look:Look){
+  if(document.documentElement.dataset.theme===look)return
+  document.documentElement.dataset.theme=look
   dispatchEvent(new Event('neuron-theme'))
-  window.neuron?.themeChanged(theme)
+  window.neuron?.themeChanged(look)
 }
 
-// A colour of the current theme, as styles.css writes it ("#38D5F0", "rgba(...)").
+// The look is in place before the first frame, so NEURON never starts in the other one. The main
+// process hears it too (the window's colour), and System follows the computer from here on.
+export function startTheme(){
+  const look=lookFor(savedChoice(),system().matches)
+  document.documentElement.dataset.theme=look
+  window.neuron?.themeChanged(look)
+  system().addEventListener('change',()=>{if(savedChoice()==='system')show(lookFor('system',system().matches))})
+}
+
+export function choose(choice:Choice){
+  localStorage.setItem(KEY,choice)
+  show(lookFor(choice,system().matches))
+}
+
+// A colour of the current look, as styles.css writes it ("#38D5F0", "rgba(...)").
 export const themeColour=(name:string)=>getComputedStyle(document.documentElement).getPropertyValue(name).trim()

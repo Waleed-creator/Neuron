@@ -1,7 +1,7 @@
 // End-to-end test of NEURON's sign-in flow: the real core bundle, the real preload and
 // core-ipc.js, and the built page in a hidden window, all in a temporary folder of their
 // own. Nothing touches the user's NEURON. Run with `npm run e2e` (needs the Electron binary).
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -48,6 +48,8 @@ const phonePairs = (port, code, name) => new Promise((resolve) => {
 });
 
 app.whenReady().then(async () => {
+  // The computer's light or dark setting, as the page sees it: Dark, unless a check changes it.
+  nativeTheme.themeSource = 'dark';
   startCore();
   createCoreIpc({ sessionFile, log: (...a) => console.log('  [neuron]', ...a), attempts: 20, intervalMs: 250 }).handleCoreRequests();
   const win = new BrowserWindow({ width: 1600, height: 900, show: false, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, preload: path.join(repo, 'preload.js') } });
@@ -154,9 +156,11 @@ app.whenReady().then(async () => {
   check(await js("window.__fade.some((o) => o > 0.05 && o < 0.95)"), 'after NEURON was hidden, the ring still opens with its animation (nodes do not pop in)');
   await ringNode('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
-  // Themes: Cyan at first; Laal recolours everything at once, the orb too, and is kept.
+  // Looks: System at first, following the computer's light or dark setting; Light and Dark stay
+  // whatever the computer says. Each change recolours everything at once and is kept; the orb stays cyan.
   const themeButtons = () => js("[...document.querySelectorAll('.themes .theme')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()");
   const looks = (theme, background) => js(`document.documentElement.dataset.theme === '${theme}' && getComputedStyle(document.body).backgroundColor === '${background}'`);
+  const dark = 'rgb(7, 11, 18)', light = 'rgb(234, 244, 248)';
   // The orb's average colour (the bitmap is blue, green, red, alpha).
   const orbColour = async () => {
     const px = (await wc.capturePage(await orbBox())).toBitmap(), sum = [0, 0, 0];
@@ -164,19 +168,27 @@ app.whenReady().then(async () => {
     const [b, g, r] = sum.map((v) => Math.round(v / (px.length / 4)));
     return { r, g, b };
   };
+  const cyan = (orb) => orb.b > orb.r + 30;
   const toldMain = []; ipcMain.on('neuron:theme', (_event, theme) => toldMain.push(theme));
-  const cyanOrb = await orbColour();
-  check((await themeButtons()) === 'Cyan*,Laal' && cyanOrb.b > cyanOrb.r + 30, `Settings offers Cyan and Laal, Cyan chosen at first, and the orb is cyan (${JSON.stringify(cyanOrb)})`);
-  await click('Laal'); await wait(300);
-  const laalOrb = await orbColour();
-  check((await looks('laal', 'rgb(0, 0, 0)')) && (await themeButtons()) === 'Cyan,Laal*' && laalOrb.r > laalOrb.b + 30, `choosing Laal turns NEURON black and red at once, the orb too (${JSON.stringify(laalOrb)})`);
-  check(toldMain.join() === 'laal', 'and tells the main process, for the window colour and the wallpaper'); await shot('8-settings-laal.png');
-  await open(); check(await onHome() && (await looks('laal', 'rgb(0, 0, 0)')), 'Laal is kept when NEURON opens again');
+  const darkOrb = await orbColour();
+  check((await themeButtons()) === 'System*,Light,Dark' && (await looks('dark', dark)) && cyan(darkOrb), `Settings offers System, Light and Dark, System chosen at first; on a dark computer NEURON is Dark and the orb cyan (${JSON.stringify(darkOrb)})`);
+  nativeTheme.themeSource = 'light'; await wait(500);
+  const lightOrb = await orbColour();
+  check((await looks('light', light)) && cyan(lightOrb) && toldMain.join() === 'light', `when the computer turns light, NEURON turns Light at once, the orb still cyan, and tells the main process (${JSON.stringify(lightOrb)})`); await shot('8-settings-light.png');
+  nativeTheme.themeSource = 'dark'; await wait(500);
+  check((await looks('dark', dark)) && toldMain.join() === 'light,dark', 'and Dark again when the computer turns dark');
+  await click('Light'); await wait(300);
+  check((await looks('light', light)) && (await themeButtons()) === 'System,Light*,Dark' && toldMain.join() === 'light,dark,light', 'choosing Light turns NEURON Light on a dark computer');
+  await open(); check(await onHome() && (await looks('light', light)) && toldMain.join() === 'light,dark,light,light', 'Light is kept when NEURON opens again, and the main process is told at start');
   await ringNode('Settings'); await until('Account');
-  check((await themeButtons()) === 'Cyan,Laal*', 'and Settings shows Laal chosen');
-  await click('Cyan'); await wait(300);
-  const backOrb = await orbColour();
-  check((await looks('cyan', 'rgb(7, 11, 18)')) && (await themeButtons()) === 'Cyan*,Laal' && backOrb.b > backOrb.r + 30 && toldMain.join() === 'laal,cyan', `choosing Cyan brings the first look back (${JSON.stringify(backOrb)})`);
+  check((await themeButtons()) === 'System,Light*,Dark', 'and Settings shows Light chosen');
+  await click('Dark'); await wait(300);
+  nativeTheme.themeSource = 'light'; await wait(500);
+  check((await looks('dark', dark)) && (await themeButtons()) === 'System,Light,Dark*' && toldMain.join() === 'light,dark,light,light,dark', 'Dark stays Dark when the computer turns light');
+  await click('System'); await wait(300);
+  check((await looks('light', light)) && (await themeButtons()) === 'System*,Light,Dark' && toldMain.join() === 'light,dark,light,light,dark,light', 'choosing System follows the computer again');
+  nativeTheme.themeSource = 'dark'; await wait(500);
+  check((await looks('dark', dark)) && toldMain.join() === 'light,dark,light,light,dark,light,dark', 'and keeps following it');
   await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
   check(!(await js("!!document.querySelector('.panel')")) && (await js("!!document.querySelector('.ring')")), 'Esc closes the panel and shows the ring again');
   // Security: a new key at any time.

@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('neuron', {
   homeClear(clear) {
     ipcRenderer.send('neuron:home-clear', Boolean(clear));
   },
-  // The theme was changed in Settings ('cyan' or 'laal').
+  // The look on screen ('light' or 'dark'): at start, and whenever it changes.
   themeChanged(theme) {
     ipcRenderer.send('neuron:theme', String(theme));
   },

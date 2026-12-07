@@ -3,10 +3,10 @@
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url('../assets/fonts/ibm-plex-mono-400-latin.woff2') format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500;font-display:swap;src:url('../assets/fonts/ibm-plex-mono-500-latin.woff2') format('woff2')}
 :root{color-scheme:dark;
- /* The Cyan theme, NEURON's dark "hologram" look. Text contrast on --bg: --tx about 15:1,
-    --mu about 7:1. The Laal theme below changes the same values (lib/theme.ts picks one). */
+ /* The Dark look, NEURON's "hologram" look. Text contrast on --bg: --tx about 15:1,
+    --mu about 7:1. The Light look below changes the same values (lib/theme.ts picks one). */
  --bg:#070B12;--bg-mid:#0F1828;--glow:rgba(56,213,240,.13);--surface:#0E1522;--surface-2:#121B2B;
- --glass-top:rgba(18,27,43,.94);--glass-bottom:rgba(11,17,28,.92);--scrim:rgba(4,8,14,.55);
+ --glass-top:rgba(18,27,43,.94);--glass-bottom:rgba(11,17,28,.92);--scrim:rgba(4,8,14,.55);--shadow:rgba(0,0,0,.65);
  --holo:#5EE6F5;
  --c1:#E6EDF7;--acc:#38D5F0;--halo:rgba(56,213,240,.22);--c2:#38D5F0;
  --tx:#E6EDF7;--mu:#8C9AB0;--ln:rgba(140,175,220,.16);--ln2:rgba(140,175,220,.08);--ghost:rgba(140,175,220,.06);
@@ -21,22 +21,22 @@
  --orb-deep:#002640;--orb-mid:#1799C7;--orb-light:#94EDFC;--orb-white:#F2FFFF;
  --orb-rim:#4DD9FF;--orb-shine:#E6FFFF;--orb-smoke:#0F6180;--orb-wisp:#BFFAFF;
  --f:'Manrope',system-ui,sans-serif;--d:'Space Grotesk',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,monospace}
-/* The Laal theme: shades of red on black. Small coloured text uses --holo (about 7:1 on --bg) or
-   --acc (about 5:1); the strong red is only for big things (the main button, the orb, packets).
-   A password's "Good" is lime, as red would read as weak. The status colours stay. */
-:root[data-theme=laal]{
- --bg:#000000;--bg-mid:#140406;--glow:rgba(223,0,29,.13);--surface:#120507;--surface-2:#1A080B;
- --glass-top:rgba(28,8,11,.94);--glass-bottom:rgba(17,5,7,.92);--scrim:rgba(0,0,0,.6);
- --holo:#EF6C7B;
- --c1:#F2E6E7;--acc:#E2485C;--halo:rgba(226,72,92,.22);
- --tx:#F2E6E7;--mu:#B39A9E;--ln:rgba(239,108,123,.16);--ln2:rgba(239,108,123,.08);--ghost:rgba(239,108,123,.06);
- --track:rgba(239,108,123,.14);--grid:rgba(239,108,123,.045);--grid-2:rgba(239,108,123,.075);
- --trace:rgba(239,108,123,.14);--trace-dot:rgba(239,108,123,.32);--trace-end:rgba(239,108,123,.4);
- --packet:#DF001D;--packet-2:#F6B0AE;
- --btn-top:#E8102C;--btn-bottom:#C8001A;--on-btn:#FFFFFF;--on-acc:#120003;
- --pw-good:#A3E635;
- --orb-deep:#90000C;--orb-mid:#DF001D;--orb-light:#EF6C7B;--orb-white:#FFFFFF;
- --orb-rim:#E2485C;--orb-shine:#F6B0AE;--orb-smoke:#90000C;--orb-wisp:#F6B0AE}
+/* The Light look: white panels on a soft sky tint. Text on --bg: --tx about 17:1, --mu about 5.6:1;
+   --acc about 5:1, and white on the main button about 5.9:1. Status colours are darker so they
+   read on white (each 4.5:1 or more). The orb stays cyan, a deeper shade with light smoke. */
+:root[data-theme=light]{color-scheme:light;
+ --bg:#EAF4F8;--bg-mid:#FFFFFF;--glow:rgba(56,213,240,.22);--surface:#FFFFFF;--surface-2:#EAEFF4;
+ --glass-top:rgba(255,255,255,.95);--glass-bottom:rgba(246,248,251,.93);--scrim:rgba(15,23,42,.14);--shadow:rgba(15,23,42,.2);
+ --holo:#0A6E85;
+ --c1:#0B1220;--acc:#0A6E85;--halo:rgba(10,110,133,.16);--c2:#0A6E85;
+ --tx:#0B1220;--mu:#526175;--ln:rgba(11,18,32,.13);--ln2:rgba(11,18,32,.07);--ghost:rgba(11,18,32,.035);
+ --track:rgba(11,18,32,.10);--grid:rgba(10,110,133,.035);--grid-2:rgba(10,110,133,.06);
+ --trace:rgba(10,110,133,.14);--trace-dot:rgba(10,110,133,.28);--trace-end:rgba(10,110,133,.34);
+ --packet:#06B6D4;--packet-2:#F59E0B;
+ --btn-top:#0F7F99;--btn-bottom:#0A6E85;--on-btn:#FFFFFF;--on-acc:#FFFFFF;
+ --ok:#12753A;--warn:#A34A06;--er:#B91C1C;--pw-good:#0A6E85;
+ --orb-deep:#003049;--orb-mid:#0E86B0;--orb-light:#5FD3EE;--orb-white:#E8FDFF;
+ --orb-rim:#1BA9D6;--orb-shine:#D9FBFF;--orb-smoke:#7ACDE3;--orb-wisp:#C4F3FB}
 *{box-sizing:border-box;margin:0}
 html,body,#root{height:100%}
 body{background:var(--bg);color:var(--tx);font-family:var(--f);overflow:hidden;-webkit-font-smoothing:antialiased}
@@ -57,7 +57,7 @@ input,textarea,[contenteditable=""],[contenteditable=true]{-webkit-user-select:t
 .screen{position:fixed;inset:0 0 64px;display:flex;align-items:center;justify-content:center;padding:16px 28px;overflow:auto;z-index:10}
 .screen.full{inset:0;padding:0}
 /* panel */
-.glass{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;border:1px solid var(--ln);background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 30px 60px -30px rgba(0,0,0,.65),0 0 80px -36px var(--halo)}
+.glass{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;border:1px solid var(--ln);background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 30px 60px -30px var(--shadow),0 0 80px -36px var(--halo)}
 .glass::after{content:"";position:absolute;inset:7px;border-radius:12px;pointer-events:none;z-index:3;opacity:.4;
  background:linear-gradient(var(--tx),var(--tx)) 0 0/9px 1px,linear-gradient(var(--tx),var(--tx)) 0 0/1px 9px,linear-gradient(var(--tx),var(--tx)) 100% 0/9px 1px,linear-gradient(var(--tx),var(--tx)) 100% 0/1px 9px,linear-gradient(var(--tx),var(--tx)) 0 100%/9px 1px,linear-gradient(var(--tx),var(--tx)) 0 100%/1px 9px,linear-gradient(var(--tx),var(--tx)) 100% 100%/9px 1px,linear-gradient(var(--tx),var(--tx)) 100% 100%/1px 9px;background-repeat:no-repeat}
 .pad{padding:30px 34px 34px}
@@ -86,7 +86,7 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 .stack{display:flex;flex-direction:column;gap:14px;margin-top:18px}
 .field{position:relative;height:56px;border-radius:12px;border:1px solid var(--ln);background:var(--surface-2);transition:border-color .25s,box-shadow .25s}
 .field.f{border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
-.field.bad{border-color:var(--er);box-shadow:0 0 0 4px rgba(248,113,113,.12)}
+.field.bad{border-color:var(--er);box-shadow:0 0 0 4px color-mix(in srgb,var(--er) 12%,transparent)}
 .field input{position:absolute;inset:0;width:100%;height:100%;padding:22px 46px 6px 16px;background:transparent;border:0;outline:0;color:var(--tx);-webkit-text-fill-color:var(--tx);caret-color:var(--acc);font:600 15px var(--f);border-radius:12px}
 .field input:-webkit-autofill{-webkit-text-fill-color:var(--tx);-webkit-box-shadow:0 0 0 60px var(--surface-2) inset;transition:background-color 99999s}
 .field input::selection{background:color-mix(in srgb,var(--acc) 30%,transparent)}
@@ -105,7 +105,7 @@ h2{font-family:var(--d);font-weight:600;font-size:clamp(30px,3.6vw,46px);letter-
 .ferr::before{width:13px;height:13px;margin-top:2px}
 :root{--warn-sign:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19z'/%3E%3Cpath d='M12 10v4.5M12 17.4v.1'/%3E%3C/svg%3E")}
 .rowb{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.alert{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border:1px solid rgba(248,113,113,.35);border-radius:12px;font-size:13px;color:var(--er);background:rgba(248,113,113,.08);font-weight:600}
+.alert{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border:1px solid color-mix(in srgb,var(--er) 35%,transparent);border-radius:12px;font-size:13px;color:var(--er);background:color-mix(in srgb,var(--er) 8%,transparent);font-weight:600}
 /* buttons */
 .btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 28px;border-radius:12px;border:1px solid transparent;font:700 14px var(--f);color:#fff;cursor:pointer}
 .btn.p{background:linear-gradient(180deg,var(--btn-top),var(--btn-bottom));color:var(--on-btn);box-shadow:0 10px 24px -12px color-mix(in srgb,var(--btn-bottom) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.35);transition:box-shadow .25s}
@@ -158,8 +158,9 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 .theme:hover{border-color:var(--acc)}
 .theme[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 .theme:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
-.theme i{width:14px;height:14px;border-radius:50%;background:#38D5F0;box-shadow:0 0 10px #38D5F080}
-.theme.laal i{background:#DF001D;box-shadow:0 0 10px #DF001D80}
+.theme i{width:14px;height:14px;border-radius:50%;border:1px solid var(--mu);background:#070B12}
+.theme.system i{background:linear-gradient(90deg,#EAF4F8 50%,#070B12 50%)}
+.theme.light i{background:#EAF4F8}
 .acct b.path{font:500 12px var(--m);overflow-wrap:anywhere}
 .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:12px;background:var(--surface-2)}
 .list li{display:flex;flex-direction:column;gap:3px;padding:11px 16px;font-size:14px}.list li+li{border-top:1px solid var(--ln)}

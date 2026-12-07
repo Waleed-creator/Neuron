@@ -44,6 +44,7 @@ let wallpaperTimer = null;
 let wallpaperDue = 0;
 let wallpaperPending = false; // a picture is due, but NEURON was not on screen or its home not clear
 let homeBusy = false; // the ring, a panel or the search is open on the home (preload homeClear)
+let look = null; // 'light' or 'dark', as the page last said (preload themeChanged)
 let scene = null; // the page's current screen (see preload sceneChanged)
 let hangTimer = null;
 let rendererCrashes = [];
@@ -144,11 +145,15 @@ if (!app.requestSingleInstanceLock()) {
     homeBusy = !clear;
     if (clear && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
-  // A new theme (Settings): the window's own colour follows it, and the wallpaper picture is
-  // taken again once the home is clear. The start-up picture follows at NEURON's next start.
+  // The look on screen, said at start and on every change (Settings, or the computer's own light
+  // or dark setting while System is chosen): the window's own colour follows it. After a change
+  // the wallpaper picture is taken again once the home is clear; the start-up picture follows at
+  // NEURON's next start.
   ipcMain.on('neuron:theme', (_event, theme) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(theme === 'laal' ? '#000000' : '#070B12');
-    scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+    const changed = look !== null && look !== String(theme);
+    look = String(theme);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(look === 'light' ? '#EAF4F8' : '#070B12');
+    if (changed) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
 }
 

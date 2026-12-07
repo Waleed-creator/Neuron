@@ -1,7 +1,7 @@
 import {ReactNode,useEffect,useState} from 'react'
 import {Btn,Field} from '../components/ui'
 import {Answer,core,Device,Failure,Pairing,User} from '../lib/core'
-import {applyTheme,savedTheme,Theme,THEMES} from '../lib/theme'
+import {Choice,CHOICES,choose,savedChoice} from '../lib/theme'
 import QrCode from './QrCode'
 
 // What the home can ask the rest of NEURON to do.
@@ -48,18 +48,18 @@ function useCore<T>(ask:()=>Promise<Answer<T>>,actions:HomeActions){
 
 const Problem=({text}:{text:string})=><div className="alert" role="alert">{text}</div>
 
-// This computer's theme; each device keeps its own (lib/theme.ts).
-const THEME_NAMES:Record<Theme,string>={cyan:'Cyan',laal:'Laal'}
+// This computer's look: System follows the computer's light or dark setting (lib/theme.ts).
+const THEME_NAMES:Record<Choice,string>={system:'System',light:'Light',dark:'Dark'}
 
 function SettingsPanel({user}:{user:User}){
-  const [theme,setTheme]=useState(savedTheme)
-  const choose=(t:Theme)=>{applyTheme(t);setTheme(t)}
+  const [theme,setTheme]=useState(savedChoice)
+  const pick=(t:Choice)=>{choose(t);setTheme(t)}
   return(<>
     <h3 className="ph">Account</h3>
     <div className="acct"><span>Name</span><b>{user.name}</b><span>Username</span><b>{user.username}</b><span>Role</span><b>{cap(user.role)}</b></div>
     <h3 className="ph">Theme</h3>
     <div className="themes">
-      {THEMES.map(t=><button key={t} type="button" className={'theme '+t} aria-pressed={theme===t} onClick={()=>choose(t)}><i/>{THEME_NAMES[t]}</button>)}
+      {CHOICES.map(t=><button key={t} type="button" className={'theme '+t} aria-pressed={theme===t} onClick={()=>pick(t)}><i/>{THEME_NAMES[t]}</button>)}
     </div>
   </>)}
 

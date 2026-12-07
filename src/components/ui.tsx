@@ -75,7 +75,8 @@ export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;
   return(<motion.div variants={rise}>
     <div className="chk" role="checkbox" aria-checked={on} tabIndex={0} onClick={()=>set(!on)} onKeyDown={e=>(e.key===' '||e.key==='Enter')&&(e.preventDefault(),set(!on))}>
       <motion.span className="box" animate={{background:on?acc:'rgba(0,0,0,0)',borderColor:on?acc:themeColour('--mu'),boxShadow:on?`0 0 12px ${acc}80`:'0 0 0 rgba(0,0,0,0)'}}>
-        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke={themeColour('--on-acc')} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0}} transition={{duration:.25}}/></svg>
+        {/* The tick also fades out: at length 0 its round cap would still draw a dot. */}
+        <svg viewBox="0 0 12 12"><motion.path d="M2 6.5l3 3 5-6" fill="none" stroke={themeColour('--on-acc')} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" animate={{pathLength:on?1:0,opacity:on?1:0}} transition={{duration:.25}}/></svg>
       </motion.span><span>{children}</span></div>
     <AnimatePresence>{error&&<motion.p className="ferr" initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}>{error}</motion.p>}</AnimatePresence>
   </motion.div>)}

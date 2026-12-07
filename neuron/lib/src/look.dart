@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 // NEURON's dark "hologram" look, the same colours as the desktop (src/styles.css).
@@ -13,6 +14,16 @@ const good = Color(0xFF34D399);
 const warn = Color(0xFFFBBF24);
 const bad = Color(0xFFF87171);
 
+/// Light icons on NEURON's background in the status and navigation bars. An app bar sets the
+/// navigation bar's colour too (black by default), so app bars and the start-up screen use this.
+const systemBars = SystemUiOverlayStyle(
+  statusBarColor: Color(0x00000000),
+  statusBarIconBrightness: Brightness.light,
+  statusBarBrightness: Brightness.dark,
+  systemNavigationBarColor: bg,
+  systemNavigationBarIconBrightness: Brightness.light,
+);
+
 final neuronTheme = ThemeData(
   useMaterial3: true,
   brightness: Brightness.dark,
@@ -26,7 +37,7 @@ final neuronTheme = ThemeData(
     error: bad,
     outline: line,
   ),
-  appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: text, elevation: 0, scrolledUnderElevation: 0),
+  appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: text, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: systemBars),
   cardTheme: CardThemeData(
     color: surface2,
     elevation: 0,

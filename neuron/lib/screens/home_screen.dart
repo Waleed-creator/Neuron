@@ -11,12 +11,15 @@ import 'devices_screen.dart';
 /// A paired phone's home: phones waiting for approval, the Hub's state and its activity. When
 /// the Hub cannot be reached it says so and shows what the Hub said last.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending});
+  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending, this.onReady});
 
   final Session session;
   final Store store;
   final void Function(String message) onUnpaired;
   final VoidCallback onPending;
+
+  /// Called once, when the first refresh is over: the Hub answered, or it could not be reached.
+  final VoidCallback? onReady;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -43,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.store.snapshot().then((s) {
       if (mounted && _snapshot == null) setState(() => _snapshot = s);
     });
-    _refresh();
+    _refresh().whenComplete(() => widget.onReady?.call());
     _timer = Timer.periodic(_every, (_) => _refresh());
   }
 

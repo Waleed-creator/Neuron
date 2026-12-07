@@ -33,6 +33,9 @@ afterEach(() => {
 });
 
 describe('backups', () => {
+  // The run's first backup, slow on Windows CI disks too (it passed 5 s in the CI run for 1a1e2c5).
+  const FIRST_BACKUP_MS = 20_000;
+
   it('are a complete, private copy of the live database', async () => {
     const dir = tempDir();
     const db = track(openDatabase(path.join(dir, 'neuron.db')));
@@ -44,7 +47,7 @@ describe('backups', () => {
     expect(copy.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
     if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     expect(db.prepare("SELECT detail FROM audit_log WHERE action = 'backup created'").get()).toEqual({ detail: path.basename(file) });
-  });
+  }, FIRST_BACKUP_MS);
 
   it('are a single file that leaves nothing beside it when opened', async () => {
     const dir = tempDir();

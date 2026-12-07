@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react'
 import {AnimatePresence,motion} from 'framer-motion'
-import {Icon,NeuronLogo,ease} from '../components/ui'
+import {Icon,ease} from '../components/ui'
+import Orb from '../components/Orb'
 import {User} from '../lib/core'
 import {HomeActions,Module,MODULES} from '../home/modules'
 import Palette from '../home/Palette'
 
-// NEURON's home: the robot logo as a hologram in the middle of the desktop. Clicking it
+// NEURON's home: NEURON's orb in the middle of the desktop. Clicking it
 // (or Space / Enter) opens the command ring; a node opens its panel over the home.
 // Ctrl+K finds any node by typing.
 
@@ -13,25 +14,16 @@ const RING_RADIUS=230
 // The hint under the core shows until the ring has been opened once.
 const HINT_SEEN='neuron.home.ringOpened'
 const nodeAt=(i:number,n:number)=>{const a=(-90+i*360/n)*Math.PI/180;return{x:Math.cos(a)*RING_RADIUS,y:Math.sin(a)*RING_RADIUS}}
-// Nodes come out of the core's rim (its outer ring), not its centre, so they never pass over
-// the robot. The spokes start there too.
+// Nodes come out of the edge of the orb's aura, not its centre, so they never pass over the
+// sphere. The spokes start there too.
 const RIM=150/RING_RADIUS
 
-// The rings, glow and scan line are CSS loops on transform and opacity only (cheap for the
-// GPU); they pause when NEURON is idle or covered (lib/idle.ts, lib/visibility.ts).
+// The orb stops when NEURON is idle or covered (components/Orb.tsx).
 // toggle(byKeyboard): a click from Space or Enter has detail 0, a mouse click 1 or more.
 function HoloCore({open,toggle}:{open:boolean;toggle:(byKeyboard:boolean)=>void}){
   return(<button className={'holo'+(open?' open':'')} onClick={e=>toggle(e.detail===0)} aria-haspopup="menu" aria-expanded={open}
     aria-label={open?'Close the NEURON menu':'Open the NEURON menu'}>
-    <span className="glow"/>
-    <svg className="rings" viewBox="0 0 320 320" aria-hidden>
-      <g className="r1"><circle cx="160" cy="160" r="150" strokeDasharray="2 9"/></g>
-      <g className="r2"><circle cx="160" cy="160" r="128" strokeDasharray="70 24 6 24"/></g>
-      <g className="r3"><circle cx="160" cy="160" r="106" strokeDasharray="160 506"/></g>
-      <circle className="r4" cx="160" cy="160" r="92"/>
-    </svg>
-    <span className="scan"/>
-    <NeuronLogo size={112}/>
+    <Orb size={320}/>
   </button>)}
 
 // Opened from the keyboard, the first node gets the keyboard. Opened with the mouse, no node

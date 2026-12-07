@@ -123,13 +123,15 @@ app.whenReady().then(async () => {
   // system's focus, so :focus-visible would not match; DevTools' focus emulation stands in.
   wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   check(await js("document.activeElement?.classList.contains('holo')"), 'the core has the keyboard when the home appears');
+  // The core's orb is lit: brighter than it is at rest (styles.css .holo .orb).
+  const orbLit = "(h => +(getComputedStyle(h.querySelector('.orb')).filter.match(/brightness\\(([\\d.]+)\\)/) || [])[1] > 1.1)";
   const press = (keyCode, char) => { wc.sendInputEvent({ type: 'keyDown', keyCode }); if (char) wc.sendInputEvent({ type: 'char', keyCode: char }); wc.sendInputEvent({ type: 'keyUp', keyCode }); };
   const clickCore = async () => { const r = JSON.parse(await js("JSON.stringify(document.querySelector('.holo').getBoundingClientRect())")); const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); wc.sendInputEvent({ type: 'mouseMove', x, y }); wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 }); };
   // Opened from the keyboard: the first node has the keyboard, lit without a box around it.
   press('Space', ' '); await wait(450);
   check(await js("document.querySelectorAll('.ring .node').length") === 7, 'Space on the core opens the ring with its 7 nodes');
   check(await js("(n => n?.classList.contains('node') && n.matches(':focus-visible') && getComputedStyle(n).outlineStyle === 'none' && getComputedStyle(n.querySelector('.ni')).borderTopColor === 'rgb(94, 230, 245)')(document.activeElement)"), 'opened from the keyboard, the first node has the keyboard, lit without a box');
-  check(await js("+getComputedStyle(document.querySelector('.holo .r4')).opacity > .5"), 'the core stays lit while the ring is open');
+  check(await js(`${orbLit}(document.querySelector('.holo'))`), 'the core stays lit while the ring is open');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
   check(!(await js("!!document.querySelector('.ring')")) && (await js("document.activeElement?.classList.contains('holo')")), 'Esc closes the ring and gives the keyboard back to the core');
   // Opened with the mouse: no node is lit; an arrow key moves onto the first one.
@@ -249,27 +251,36 @@ app.whenReady().then(async () => {
   await click('I have saved my recovery key somewhere safe'); await click('Continue'); check(await onHome(), 'reset ends signed in');
   // Idle CPU: 8 s without input and every loop of the home stands still.
   const running = () => js("document.getAnimations().filter(a => a.playState === 'running').length");
+  // The core's orb runs on WebGL, not as an animation: it moves when the middle of its sphere
+  // looks different 300 ms later (only the orb is drawn there, nothing shows through).
+  const orbMoves = async () => {
+    const box = await js("(r => ({ x: Math.round(r.x + r.width / 2) - 20, y: Math.round(r.y + r.height / 2) - 20, width: 40, height: 40 }))(document.querySelector('.holo .orb').getBoundingClientRect())");
+    const before = (await wc.capturePage(box)).toBitmap(); await wait(300);
+    return !before.equals((await wc.capturePage(box)).toBitmap());
+  };
   // A script's click() is not input to lib/idle.ts; a pointer move is, as with a real mouse.
   await js("window.dispatchEvent(new PointerEvent('pointermove'))"); await wait(200);
-  check((await running()) > 0, 'the home moves while in use');
+  check(await orbMoves(), 'the home moves while in use');
   await wait(9000);
-  check((await running()) === 0 && (await js("document.documentElement.classList.contains('neuron-idle')")), 'after 8 s without input no animation runs on the home');
+  check((await running()) === 0 && !(await orbMoves()) && (await js("document.documentElement.classList.contains('neuron-idle')")), 'after 8 s without input no animation runs on the home');
   // The same after NEURON was covered by other windows and shown again.
   await js("window.dispatchEvent(new PointerEvent('pointermove'))"); await wait(200);
   wc.send('neuron:visibility', 'hidden'); await wait(300); wc.send('neuron:visibility', 'visible'); await wait(300);
-  check((await running()) > 0, 'shown again, the home moves');
+  check(await orbMoves(), 'shown again, the home moves');
   await wait(9000);
-  check((await running()) === 0, 'and after 8 s without input it stands still again');
+  check((await running()) === 0 && !(await orbMoves()), 'and after 8 s without input it stands still again');
   // Idle CPU, counted the way the screen sees it: the idle home draws no new frame at all.
   // The background's packets glide to a stop in about 1.6 s after the 8 s, so wait for that.
   await wait(2000);
   let paints = 0; const onPaint = () => paints++; wc.on('paint', onPaint); await wait(3000); wc.off('paint', onPaint);
   check(paints === 0, `the idle home draws no frames (${paints} in 3 s)`);
-  // Keyboard focus on the core: its inner ring and glow light up, no hard outline around it.
+  // Keyboard focus on the core: its orb lights up, no hard outline around it. The mouse is
+  // away from the core first, since the mouse over it lights it too.
   // (Focus is emulated since the home appeared, see above.)
+  wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   await js("(h => { h.blur(); h.focus() })(document.querySelector('.holo'))"); await wait(400);
-  check(await js("(h => h.matches(':focus-visible') && getComputedStyle(h).outlineStyle === 'none' && +getComputedStyle(h.querySelector('.r4')).opacity > .5)(document.querySelector('.holo'))"), 'keyboard focus lights the core up instead of drawing an outline'); await shot('14-focus.png');
+  check(await js(`(h => h.matches(':focus-visible') && getComputedStyle(h).outlineStyle === 'none' && ${orbLit}(h))(document.querySelector('.holo'))`), 'keyboard focus lights the core up instead of drawing an outline'); await shot('14-focus.png');
 
   core.kill('SIGKILL'); await wait(300); fs.rmSync(socket, { force: true });
   await open(); check(await until("NEURON's core is not answering", 20000), 'core down shows its screen'); await shot('6-down.png');

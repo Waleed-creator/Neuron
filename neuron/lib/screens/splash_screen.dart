@@ -79,7 +79,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   child: Text(
                     'SECURING YOUR SESSION…',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: look.muted, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
+                    style: TextStyle(color: look.muted, fontFamily: 'IBMPlexMono', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
                   ),
                 ),
               ],

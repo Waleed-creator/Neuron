@@ -69,4 +69,44 @@ void main() {
     expect(home().look, darkLook);
     expect(SystemChrome.latestStyle?.systemNavigationBarIconBrightness, Brightness.light);
   });
+
+  test("the desktop's fonts are in the app, one file per weight", () async {
+    final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    final weights = {
+      for (final family in manifest.cast<Map>()) family['family']: [for (final font in (family['fonts'] as List).cast<Map>()) font['weight']],
+    };
+    expect(weights['Manrope'], [400, 500, 600, 700]);
+    expect(weights['SpaceGrotesk'], [500, 600, 700]);
+    expect(weights['IBMPlexMono'], [400, 500]);
+  });
+
+  testWidgets("buttons, titles and dialogs are the desktop's, with a lighter dimming in Light", (tester) async {
+    for (final look in [darkLook, lightLook]) {
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        theme: neuronTheme(look),
+        home: Builder(
+          builder: (context) => Scaffold(
+            appBar: AppBar(title: const Text('Devices')),
+            body: FilledButton(
+              onPressed: () => showDialog<void>(context: context, builder: (_) => const AlertDialog(title: Text('Remove Tablet?'))),
+              child: const Text('Remove'),
+            ),
+          ),
+        ),
+      ));
+      final button = tester.widget<Material>(find.descendant(of: find.byType(FilledButton), matching: find.byType(Material)).first);
+      expect(tester.getSize(find.byType(FilledButton)).height, 50);
+      expect((button.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(12));
+      expect(tester.widget<DefaultTextStyle>(find.ancestor(of: find.text('Remove'), matching: find.byType(DefaultTextStyle)).first).style.fontFamily, 'Manrope');
+      expect(tester.widget<DefaultTextStyle>(find.ancestor(of: find.text('Devices'), matching: find.byType(DefaultTextStyle)).first).style.fontFamily, 'SpaceGrotesk');
+
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      final dialog = tester.widget<Material>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first);
+      expect((dialog.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(16));
+      final barrier = tester.widgetList<ModalBarrier>(find.byType(ModalBarrier)).last.color;
+      expect(barrier, look == lightLook ? const Color(0x330B1220) : Colors.black54);
+    }
+  });
 }

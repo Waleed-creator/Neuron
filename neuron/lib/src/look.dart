@@ -157,30 +157,55 @@ const lightOrb = OrbColours(
   wisp: Color(0xFFC4F3FB),
 );
 
-ThemeData neuronTheme(Look look) => ThemeData(
-      useMaterial3: true,
-      brightness: look.brightness,
-      scaffoldBackgroundColor: look.bg,
-      colorScheme: (look.brightness == Brightness.dark ? ColorScheme.dark : ColorScheme.light)(
-        primary: look.accent,
-        onPrimary: look.onAccent,
-        secondary: look.holo,
-        surface: look.surface,
-        onSurface: look.text,
-        error: look.bad,
-        outline: look.line,
-      ),
-      extensions: [look],
-      appBarTheme: AppBarTheme(backgroundColor: look.bg, foregroundColor: look.text, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: systemBars(look)),
-      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: look.button, foregroundColor: look.onButton)),
-      cardTheme: CardThemeData(
-        color: look.surface2,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: look.line)),
-      ),
-      dividerTheme: DividerThemeData(color: look.line, space: 1),
-    );
+// The desktop's fonts (fonts/README.md) and shapes: buttons as its .btn, 50 high with corners of
+// 12 and bold 14 Manrope; cards with corners of 12; dialogs with 16, like its panels.
+const _buttonSize = Size(64, 50);
+const _buttonLabel = TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700, fontSize: 14);
+final _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+
+ThemeData neuronTheme(Look look) {
+  final theme = ThemeData(
+    useMaterial3: true,
+    brightness: look.brightness,
+    fontFamily: 'Manrope',
+    scaffoldBackgroundColor: look.bg,
+    colorScheme: (look.brightness == Brightness.dark ? ColorScheme.dark : ColorScheme.light)(
+      primary: look.accent,
+      onPrimary: look.onAccent,
+      secondary: look.holo,
+      surface: look.surface,
+      onSurface: look.text,
+      error: look.bad,
+      outline: look.line,
+    ),
+    extensions: [look],
+    appBarTheme: AppBarTheme(backgroundColor: look.bg, foregroundColor: look.text, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: systemBars(look)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(backgroundColor: look.button, foregroundColor: look.onButton, shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel, padding: const EdgeInsets.symmetric(horizontal: 28)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(foregroundColor: look.text, side: BorderSide(color: look.line), shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: look.text, shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel, padding: const EdgeInsets.symmetric(horizontal: 20)),
+    ),
+    cardTheme: CardThemeData(
+      color: look.surface2,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: look.line)),
+    ),
+    dividerTheme: DividerThemeData(color: look.line, space: 1),
+    // In Light a lighter dimming behind a dialog: the default darkens the page to grey.
+    dialogTheme: DialogThemeData(
+      backgroundColor: look.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      barrierColor: look.brightness == Brightness.light ? const Color(0x330B1220) : null,
+    ),
+  );
+  // Titles (the app bars') in Space Grotesk, as the desktop's headings.
+  return theme.copyWith(textTheme: theme.textTheme.copyWith(titleLarge: theme.textTheme.titleLarge!.copyWith(fontFamily: 'SpaceGrotesk')));
+}
 
 /// A small upper-case heading over a section, like the desktop's panels.
 class SectionTitle extends StatelessWidget {

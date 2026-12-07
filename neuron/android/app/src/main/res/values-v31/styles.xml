@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12 and later always show a start-up splash: here it is only NEURON's background,
-         with nothing in the middle, until the Flutter start-up screen draws the moving orb. -->
+    <!-- Android 12 and later always show a start-up splash: here it is only NEURON's background
+         in the phone's look (values, values-night), with nothing in the middle, until the Flutter
+         start-up screen draws the moving orb. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
-    </style>
-    <!-- The same in black, once Laal is chosen (MainActivity.kt, Android 13 and later). -->
-    <style name="LaunchThemeLaal" parent="LaunchTheme">
-        <item name="android:windowSplashScreenBackground">@color/splash_background_laal</item>
-        <item name="android:navigationBarColor">@color/splash_background_laal</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
     </style>
 </resources>

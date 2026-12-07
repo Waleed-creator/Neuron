@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The phone's dark mode is on: NEURON's Dark background, with light bar icons. -->
+    <color name="splash_background">#070B12</color>
+    <bool name="light_system_bars">false</bool>
+</resources>

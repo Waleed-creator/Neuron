@@ -22,57 +22,51 @@ void main() {
     deviceId: 'device-1',
     deviceName: 'Phone',
   );
-  const black = Color(0xFF000000);
 
-  test('the phone keeps its look, also when it is unpaired', () async {
-    FlutterSecureStorage.setMockInitialValues({});
+  test('unpairing forgets everything, also the look NEURON 1.1 kept', () async {
+    FlutterSecureStorage.setMockInitialValues({'theme': 'laal'});
     const store = Store();
-    expect(await store.palette(), Palette.cyan);
-    await store.savePalette(Palette.laal);
     await store.savePaired(paired);
     await store.saveSnapshot({'at': '2026-12-08T00:00:00Z'});
     await store.clear();
     expect(await store.paired(), isNull);
     expect(await store.snapshot(), isNull);
-    expect(await store.palette(), Palette.laal);
+    expect(await const FlutterSecureStorage().readAll(), isEmpty);
   });
 
-  testWidgets('Laal from the Theme sheet recolours NEURON at once, is kept, and Android is told', (tester) async {
+  testWidgets("NEURON follows the phone's dark mode at once, with no Theme button", (tester) async {
     FlutterSecureStorage.setMockInitialValues({'paired': jsonEncode(paired.toJson())});
-    final android = <Object?>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('neuron/device'), (call) {
-      if (call.method == 'splashTheme') {
-        android.add(call.arguments);
-        return Future.value();
-      }
-      return Completer<Object?>().future; // the device key never answers: the Hub is not reached
-    });
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('neuron/device'),
+      (call) => Completer<Object?>().future, // the device key never answers: the Hub is not reached
+    );
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const NeuronApp());
-    expect(tester.widget<Scaffold>(find.descendant(of: find.byType(SplashScreen), matching: find.byType(Scaffold))).backgroundColor, cyanLook.bg);
+    expect(tester.widget<Scaffold>(find.descendant(of: find.byType(SplashScreen), matching: find.byType(Scaffold))).backgroundColor, darkLook.bg);
     // The start-up screen stays at most 4 s, then fades to the home.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
     BuildContext home() => tester.element(find.byType(HomeScreen));
-    expect(Theme.of(home()).scaffoldBackgroundColor, cyanLook.bg);
+    expect(Theme.of(home()).scaffoldBackgroundColor, darkLook.bg);
+    expect(home().look, darkLook);
+    expect(find.byTooltip('Theme'), findsNothing);
 
-    await tester.tap(find.byTooltip('Theme'));
+    // Dark mode off: Light at once, with dark icons in the status and navigation bars.
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    // TalkBack hears which look is chosen.
-    expect(tester.getSemantics(find.widgetWithText(OutlinedButton, 'Cyan')), isSemantics(label: 'Cyan', isButton: true, isSelected: true));
-    expect(tester.getSemantics(find.widgetWithText(OutlinedButton, 'Laal')), isSemantics(label: 'Laal', isButton: true, isSelected: false));
-    await tester.tap(find.text('Laal'));
-    await tester.pump();
-    expect(tester.getSemantics(find.widgetWithText(OutlinedButton, 'Laal')), isSemantics(isSelected: true));
-    expect(Theme.of(home()).scaffoldBackgroundColor, black);
-    expect(home().look, laalLook);
-    expect(await const Store().palette(), Palette.laal);
-    expect(android, ['laal']);
+    expect(Theme.of(home()).scaffoldBackgroundColor, lightLook.bg);
+    expect(home().look, lightLook);
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
+    expect(SystemChrome.latestStyle?.systemNavigationBarIconBrightness, Brightness.dark);
+    expect(SystemChrome.latestStyle?.systemNavigationBarColor, lightLook.bg);
 
-    // The next start shows Laal from its first frame.
-    await tester.pumpWidget(NeuronApp(key: UniqueKey(), palette: await const Store().palette()));
-    expect(tester.widget<Scaffold>(find.descendant(of: find.byType(SplashScreen), matching: find.byType(Scaffold))).backgroundColor, black);
+    // And back.
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pump();
+    expect(home().look, darkLook);
+    expect(SystemChrome.latestStyle?.systemNavigationBarIconBrightness, Brightness.light);
   });
 }

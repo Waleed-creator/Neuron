@@ -11,7 +11,7 @@ import 'devices_screen.dart';
 /// A paired phone's home: phones waiting for approval, the Hub's state and its activity. When
 /// the Hub cannot be reached it says so and shows what the Hub said last.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending, this.onReady, required this.onTheme});
+  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending, this.onReady});
 
   final Session session;
   final Store store;
@@ -20,9 +20,6 @@ class HomeScreen extends StatefulWidget {
 
   /// Called once, when the first refresh is over: the Hub answered, or it could not be reached.
   final VoidCallback? onReady;
-
-  /// The user chose a look in the Theme sheet.
-  final ValueChanged<Palette> onTheme;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -137,11 +134,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
         actions: [
           IconButton(
-            tooltip: 'Theme',
-            icon: const Icon(Icons.palette_outlined),
-            onPressed: () => showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (_) => ThemeSheet(choose: widget.onTheme)),
-          ),
-          IconButton(
             tooltip: 'Devices',
             icon: const Icon(Icons.devices_other),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
@@ -180,7 +172,7 @@ class _Approval extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: warn)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: context.look.warn)),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -227,7 +219,7 @@ class _HubCard extends StatelessWidget {
           if (missing != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('The backup disk is not connected; backups stay on the computer for now.', style: const TextStyle(color: warn)),
+              child: Text('The backup disk is not connected; backups stay on the computer for now.', style: TextStyle(color: context.look.warn)),
             ),
         ]),
       ),
@@ -258,51 +250,4 @@ class _ActivityCard extends StatelessWidget {
   }
 
   static String _sentence(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-}
-
-/// NEURON's two looks, as in the desktop's Settings: the chosen one has the accent's edge.
-class ThemeSheet extends StatelessWidget {
-  const ThemeSheet({super.key, required this.choose});
-
-  final ValueChanged<Palette> choose;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = context.look;
-    Widget button(Palette palette) {
-      final chosen = palette == look.palette;
-      // One node for the button and whether it is chosen, so TalkBack says "selected".
-      return MergeSemantics(
-        child: Semantics(
-          selected: chosen,
-          child: OutlinedButton.icon(
-            onPressed: () => choose(palette),
-            icon: Icon(Icons.circle, size: 12, color: palette.dot),
-            label: Text(palette.label),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: look.text,
-              backgroundColor: look.surface2,
-              minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              side: BorderSide(color: chosen ? look.accent : look.line, width: chosen ? 1.5 : 1),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SectionTitle('Theme'),
-          Row(children: [
-            Expanded(child: button(Palette.cyan)),
-            const SizedBox(width: 10),
-            Expanded(child: button(Palette.laal)),
-          ]),
-        ]),
-      ),
-    );
-  }
 }

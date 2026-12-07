@@ -14,24 +14,20 @@ import 'src/store.dart';
 
 // NEURON on a family phone: pairs with the Hub (the home computer) from its QR, then shows the
 // Hub's state and activity, and approves new phones (Phase 4, Module 7).
-// The start-up orb's shader is compiled and the phone's look is read before the first frame,
-// while Android still shows its own plain splash; without the shader the start-up screen just
-// has no orb.
+// The start-up orb's shader is compiled before the first frame, while Android still shows its
+// own plain splash; without the shader the start-up screen just has no orb.
+// The look follows Android's own dark-mode setting, also while NEURON is open: Light or Dark,
+// as on the desktop (lib/src/look.dart). Android's splash follows it too (res/values-night).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final (orb, palette) = await (
-    ui.FragmentProgram.fromAsset('shaders/orb.frag').then<ui.FragmentProgram?>((p) => p, onError: (Object _) => null),
-    const Store().palette(),
-  ).wait;
-  runApp(NeuronApp(orb: orb, palette: palette));
-  unawaited(splashLook(palette.name)); // again at every start, in case Android forgot it
+  final orb = await ui.FragmentProgram.fromAsset('shaders/orb.frag').then<ui.FragmentProgram?>((p) => p, onError: (Object _) => null);
+  runApp(NeuronApp(orb: orb));
 }
 
 class NeuronApp extends StatefulWidget {
-  const NeuronApp({super.key, this.orb, this.palette = Palette.cyan});
+  const NeuronApp({super.key, this.orb});
 
   final ui.FragmentProgram? orb;
-  final Palette palette;
 
   @override
   State<NeuronApp> createState() => _NeuronAppState();
@@ -48,7 +44,6 @@ class _NeuronAppState extends State<NeuronApp> {
   static const _splashAtLeast = Duration(milliseconds: 1500);
   static const _splashAtMost = Duration(seconds: 4);
 
-  late Palette _palette = widget.palette;
   bool _loading = true;
   Session? _session;
   bool _waiting = false;
@@ -104,15 +99,7 @@ class _NeuronAppState extends State<NeuronApp> {
     });
   }
 
-  // A look chosen in the Theme sheet: shown at once and kept; Android's own splash follows it
-  // from the next start.
-  void _choose(Palette palette) {
-    setState(() => _palette = palette);
-    _store.savePalette(palette);
-    splashLook(palette.name);
-  }
-
-  // The Hub no longer takes this phone, or the user unpaired it: forget everything but the look.
+  // The Hub no longer takes this phone, or the user unpaired it: forget everything.
   Future<void> _unpaired(String message) async {
     await _store.clear();
     await _key.delete();
@@ -139,12 +126,13 @@ class _NeuronAppState extends State<NeuronApp> {
             onUnpaired: _unpaired,
             onPending: () => setState(() => _waiting = true),
             onReady: () => _endSplashWhenReady(homeReady: true),
-            onTheme: _choose,
           );
     return MaterialApp(
       title: 'NEURON',
       debugShowCheckedModeBanner: false,
-      theme: neuronTheme(_palette.look),
+      theme: neuronTheme(lightLook),
+      darkTheme: neuronTheme(darkLook),
+      themeMode: ThemeMode.system,
       themeAnimationDuration: Duration.zero,
       // The page loads under the start-up screen, which then fades away.
       home: Stack(

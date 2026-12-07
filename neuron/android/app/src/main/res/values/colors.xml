@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#000000</color>
-    <!-- NEURON's background (the desktop's bg colour), behind the start-up orb. -->
-    <color name="splash_background">#070B12</color>
-    <!-- Laal's background (black), for the splash once Laal is chosen (Android 13 and later). -->
-    <color name="splash_background_laal">#000000</color>
+    <!-- NEURON's background behind the start-up orb, the desktop's bg colour: Light here, Dark
+         when the phone's dark mode is on (values-night). -->
+    <color name="splash_background">#EAF4F8</color>
+    <!-- Status and navigation bar icons that show on it: dark on Light (values-night: light). -->
+    <bool name="light_system_bars">true</bool>
 </resources>

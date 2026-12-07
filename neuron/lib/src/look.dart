@@ -1,20 +1,13 @@
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
-// NEURON's two dark looks, the same as the desktop's (src/styles.css): Cyan, and Laal (red on
-// black). Each phone keeps its own choice (Store, Home's Theme button).
-
-// Good, warning and problem colours are the same in both looks.
-const good = Color(0xFF34D399);
-const warn = Color(0xFFFBBF24);
-const bad = Color(0xFFF87171);
-/// Dark text on [bad] ("Unpair", "Remove"), readable in both looks.
-const onBad = Color(0xFF04121A);
+// NEURON's two looks, Light and Dark, the same as the desktop's (src/styles.css). The phone shows
+// the one Android's own dark-mode setting asks for (main.dart).
 
 /// One look's colours. Screens get the current one with `context.look`.
 class Look extends ThemeExtension<Look> {
   const Look({
-    required this.palette,
+    required this.brightness,
     required this.bg,
     required this.surface,
     required this.surface2,
@@ -29,9 +22,13 @@ class Look extends ThemeExtension<Look> {
     required this.grid,
     required this.glow,
     required this.orb,
+    required this.good,
+    required this.warn,
+    required this.bad,
+    required this.onBad,
   });
 
-  final Palette palette;
+  final Brightness brightness;
   final Color bg, surface, surface2, holo, accent, onAccent, text, muted, line;
 
   /// Filled buttons ("Approve") and the text on them.
@@ -41,6 +38,9 @@ class Look extends ThemeExtension<Look> {
   final Color grid, glow;
   final OrbColours orb;
 
+  /// Good, warning and problem colours, and the text on [bad] ("Unpair", "Remove").
+  final Color good, warn, bad, onBad;
+
   @override
   Look copyWith() => this;
 
@@ -49,8 +49,8 @@ class Look extends ThemeExtension<Look> {
   Look lerp(Look? other, double t) => t < .5 || other == null ? this : other;
 }
 
-const cyanLook = Look(
-  palette: Palette.cyan,
+const darkLook = Look(
+  brightness: Brightness.dark,
   bg: Color(0xFF070B12),
   surface: Color(0xFF0E1522),
   surface2: Color(0xFF121B2B),
@@ -64,55 +64,55 @@ const cyanLook = Look(
   line: Color(0x298CAFDC),
   grid: Color(0x0F8CAFDC),
   glow: Color(0xFF5EE6F5),
-  orb: cyanOrb,
+  orb: darkOrb,
+  good: Color(0xFF34D399),
+  warn: Color(0xFFFBBF24),
+  bad: Color(0xFFF87171),
+  onBad: Color(0xFF04121A),
 );
 
-// #DF001D is too dark for small text on black: text and small marks use #E2485C or #EF6C7B.
-const laalLook = Look(
-  palette: Palette.laal,
-  bg: Color(0xFF000000),
-  surface: Color(0xFF120507),
-  surface2: Color(0xFF1A080B),
-  holo: Color(0xFFEF6C7B),
-  accent: Color(0xFFE2485C),
-  onAccent: Color(0xFF120003),
-  button: Color(0xFFDF001D),
+// White panels on a soft sky tint. Deep cyan for buttons and small marks (white on it about
+// 5.9:1), and status colours dark enough to read on white (each 4.5:1 or more).
+const lightLook = Look(
+  brightness: Brightness.light,
+  bg: Color(0xFFEAF4F8),
+  surface: Color(0xFFFFFFFF),
+  surface2: Color(0xFFFFFFFF),
+  holo: Color(0xFF0A6E85),
+  accent: Color(0xFF0A6E85),
+  onAccent: Color(0xFFFFFFFF),
+  button: Color(0xFF0A6E85),
   onButton: Color(0xFFFFFFFF),
-  text: Color(0xFFF2E6E7),
-  muted: Color(0xFFB39A9E),
-  line: Color(0x29EF6C7B),
-  grid: Color(0x0FEF6C7B),
-  glow: Color(0xFFDF001D),
-  orb: laalOrb,
+  text: Color(0xFF0B1220),
+  muted: Color(0xFF526175),
+  line: Color(0xFFD5DDE6),
+  grid: Color(0x090A6E85),
+  glow: Color(0xFF38D5F0),
+  orb: lightOrb,
+  good: Color(0xFF12753A),
+  warn: Color(0xFFA34A06),
+  bad: Color(0xFFB91C1C),
+  onBad: Color(0xFFFFFFFF),
 );
-
-/// The looks a phone can choose, with the colour of their dot in the Theme sheet.
-enum Palette {
-  cyan('Cyan', Color(0xFF38D5F0)),
-  laal('Laal', Color(0xFFDF001D));
-
-  const Palette(this.label, this.dot);
-
-  final String label;
-  final Color dot;
-
-  Look get look => this == laal ? laalLook : cyanLook;
-}
 
 extension LookOf on BuildContext {
-  /// The current look; Cyan where NEURON's theme is not in place (some tests).
-  Look get look => Theme.of(this).extension<Look>() ?? cyanLook;
+  /// The current look; Dark where NEURON's theme is not in place (some tests).
+  Look get look => Theme.of(this).extension<Look>() ?? darkLook;
 }
 
-/// Light icons on NEURON's background in the status and navigation bars. An app bar sets the
-/// navigation bar's colour too (black by default), so app bars and the start-up screen use this.
-SystemUiOverlayStyle systemBars(Look look) => SystemUiOverlayStyle(
-      statusBarColor: const Color(0x00000000),
-      statusBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
-      systemNavigationBarColor: look.bg,
-      systemNavigationBarIconBrightness: Brightness.light,
-    );
+/// The status and navigation bars on NEURON's background, with icons that show on it (light in
+/// Dark, dark in Light). An app bar sets the navigation bar's colour too (black by default), so
+/// app bars and the start-up screen use this.
+SystemUiOverlayStyle systemBars(Look look) {
+  final icons = look.brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: const Color(0x00000000),
+    statusBarIconBrightness: icons,
+    statusBarBrightness: look.brightness,
+    systemNavigationBarColor: look.bg,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
 
 /// The colours of NEURON's orb (shaders/orb.frag): the sphere from dark to bright, its lit rim
 /// and highlight, then the aura's smoke and bright wisps.
@@ -134,7 +134,7 @@ class OrbColours {
   List<Color> get all => [deep, mid, light, white, rim, shine, smoke, wisp];
 }
 
-const cyanOrb = OrbColours(
+const darkOrb = OrbColours(
   deep: Color(0xFF002640),
   mid: Color(0xFF1799C7),
   light: Color(0xFF94EDFC),
@@ -145,28 +145,29 @@ const cyanOrb = OrbColours(
   wisp: Color(0xFFBFFAFF),
 );
 
-const laalOrb = OrbColours(
-  deep: Color(0xFF90000C),
-  mid: Color(0xFFDF001D),
-  light: Color(0xFFEF6C7B),
-  white: Color(0xFFFFFFFF),
-  rim: Color(0xFFE2485C),
-  shine: Color(0xFFF6B0AE),
-  smoke: Color(0xFF90000C),
-  wisp: Color(0xFFF6B0AE),
+// Cyan too, a deeper shade with light smoke: dark smoke would look dirty on a light background.
+const lightOrb = OrbColours(
+  deep: Color(0xFF003049),
+  mid: Color(0xFF0E86B0),
+  light: Color(0xFF5FD3EE),
+  white: Color(0xFFE8FDFF),
+  rim: Color(0xFF1BA9D6),
+  shine: Color(0xFFD9FBFF),
+  smoke: Color(0xFF7ACDE3),
+  wisp: Color(0xFFC4F3FB),
 );
 
 ThemeData neuronTheme(Look look) => ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: look.brightness,
       scaffoldBackgroundColor: look.bg,
-      colorScheme: ColorScheme.dark(
+      colorScheme: (look.brightness == Brightness.dark ? ColorScheme.dark : ColorScheme.light)(
         primary: look.accent,
         onPrimary: look.onAccent,
         secondary: look.holo,
         surface: look.surface,
         onSurface: look.text,
-        error: bad,
+        error: look.bad,
         outline: look.line,
       ),
       extensions: [look],
@@ -205,7 +206,7 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = context.look;
-    final colour = problem ? bad : look.muted;
+    final colour = problem ? look.bad : look.muted;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -216,7 +217,7 @@ class Notice extends StatelessWidget {
       child: Row(children: [
         Icon(icon ?? (problem ? Icons.error_outline : Icons.info_outline), color: colour, size: 20),
         const SizedBox(width: 10),
-        Expanded(child: Text(message, style: TextStyle(color: problem ? bad : look.text, fontSize: 14))),
+        Expanded(child: Text(message, style: TextStyle(color: problem ? look.bad : look.text, fontSize: 14))),
       ]),
     );
   }

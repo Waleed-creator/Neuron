@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- NEURON starts dark whatever the phone's dark-mode setting: NEURON's background until
-         Flutter draws its first frame (Android 7 to 11; Android 12 and later: values-v31). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- NEURON starts in the look of the phone's dark-mode setting (Light, or Dark: values-night):
+         NEURON's background until Flutter draws its first frame (Android 7 to 11; Android 12 and
+         later: values-v31). Only these colours show, so the parent's own stay dark. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
-    </style>
-    <!-- Laal's start-up (MainActivity sets it on Android 13 and later: values-v31). -->
-    <style name="LaunchThemeLaal" parent="LaunchTheme">
-        <item name="android:navigationBarColor">@color/splash_background_laal</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/light_system_bars</item>
     </style>
     <!-- Behind the Flutter UI while it runs; the navigation bar takes NEURON's background too. -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/light_system_bars</item>
     </style>
 </resources>

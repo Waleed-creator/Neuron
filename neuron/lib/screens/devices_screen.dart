@@ -60,7 +60,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
           content: Text(body),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
-            FilledButton(style: FilledButton.styleFrom(backgroundColor: bad, foregroundColor: onBad), onPressed: () => Navigator.pop(context, true), child: Text(action)),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: context.look.bad, foregroundColor: context.look.onBad), onPressed: () => Navigator.pop(context, true), child: Text(action)),
           ],
         ),
       ) ??
@@ -115,7 +115,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               onPressed: _working ? null : _unpairThis,
               icon: const Icon(Icons.link_off),
               label: const Text('Unpair this phone'),
-              style: OutlinedButton.styleFrom(foregroundColor: bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(48)),
+              style: OutlinedButton.styleFrom(foregroundColor: context.look.bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(48)),
             ),
           ]),
         ),

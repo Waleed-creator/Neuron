@@ -27,7 +27,7 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets("the orb takes the look's colours", (tester) async {
+  testWidgets('the orb is cyan in both looks, on each look\'s background', (tester) async {
     final orb = await tester.runAsync(() => ui.FragmentProgram.fromAsset('shaders/orb.frag'));
     // The average red, green and blue in the middle of the sphere.
     Future<List<double>> middle(Look look) async {
@@ -48,8 +48,11 @@ void main() {
       return sum;
     }
 
-    final cyan = await middle(cyanLook), laal = await middle(laalLook);
-    expect(cyan[2], greaterThan(cyan[0] + 30), reason: 'Cyan: blue over red $cyan');
-    expect(laal[0], greaterThan(laal[2] + 30), reason: 'Laal: red over blue $laal');
+    final dark = await middle(darkLook);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, darkLook.bg);
+    final light = await middle(lightLook);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, lightLook.bg);
+    expect(dark[2], greaterThan(dark[0] + 30), reason: 'Dark: blue over red $dark');
+    expect(light[2], greaterThan(light[0] + 30), reason: 'Light: blue over red $light');
   });
 }

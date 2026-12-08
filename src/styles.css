@@ -21,20 +21,21 @@
  --orb-deep:#002640;--orb-mid:#1799C7;--orb-light:#94EDFC;--orb-white:#F2FFFF;
  --orb-rim:#4DD9FF;--orb-shine:#E6FFFF;--orb-smoke:#0F6180;--orb-wisp:#BFFAFF;
  --f:'Manrope',system-ui,sans-serif;--d:'Space Grotesk',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,monospace}
-/* The Light look: white panels on a soft sky tint. Text on --bg: --tx about 17:1, --mu about 5.6:1;
-   --acc about 5:1, and white on the main button about 5.9:1. Status colours are darker so they
-   read on white (each 4.5:1 or more). The orb stays cyan, a deeper shade with light smoke. */
+/* The Light look: soft panels on a misty blue-grey, calm rather than bright white. Text on --bg:
+   --tx about 11:1, --mu about 5.8:1; --acc about 4.7:1, and white on the main button 6.4:1 or more.
+   Status colours are dark enough to read on --bg (each 4.5:1 or more). The orb stays cyan, a
+   deeper shade with light smoke. */
 :root[data-theme=light]{color-scheme:light;
- --bg:#EAF4F8;--bg-mid:#FFFFFF;--glow:rgba(56,213,240,.22);--surface:#FFFFFF;--surface-2:#EAEFF4;
- --glass-top:rgba(255,255,255,.95);--glass-bottom:rgba(246,248,251,.93);--scrim:rgba(15,23,42,.14);--shadow:rgba(15,23,42,.2);
- --holo:#0A6E85;
- --c1:#0B1220;--acc:#0A6E85;--halo:rgba(10,110,133,.16);--c2:#0A6E85;
- --tx:#0B1220;--mu:#526175;--ln:rgba(11,18,32,.13);--ln2:rgba(11,18,32,.07);--ghost:rgba(11,18,32,.035);
- --track:rgba(11,18,32,.10);--grid:rgba(10,110,133,.035);--grid-2:rgba(10,110,133,.06);
- --trace:rgba(10,110,133,.14);--trace-dot:rgba(10,110,133,.28);--trace-end:rgba(10,110,133,.34);
+ --bg:#BCCCD7;--bg-mid:#D3DEE5;--glow:rgba(56,213,240,.28);--surface:#E8EEF2;--surface-2:#D2DCE3;
+ --glass-top:rgba(232,238,242,.95);--glass-bottom:rgba(221,229,235,.93);--scrim:rgba(15,23,42,.26);--shadow:rgba(15,23,42,.32);
+ --holo:#075A6D;
+ --c1:#0B1220;--acc:#075A6D;--halo:rgba(7,90,109,.20);--c2:#075A6D;
+ --tx:#0B1220;--mu:#37475B;--ln:rgba(11,18,32,.20);--ln2:rgba(11,18,32,.12);--ghost:rgba(11,18,32,.06);
+ --track:rgba(11,18,32,.16);--grid:rgba(7,90,109,.07);--grid-2:rgba(7,90,109,.11);
+ --trace:rgba(7,90,109,.28);--trace-dot:rgba(7,90,109,.48);--trace-end:rgba(7,90,109,.55);
  --packet:#06B6D4;--packet-2:#F59E0B;
- --btn-top:#0F7F99;--btn-bottom:#0A6E85;--on-btn:#FFFFFF;--on-acc:#FFFFFF;
- --ok:#12753A;--warn:#A34A06;--er:#B91C1C;--pw-good:#0A6E85;
+ --btn-top:#0A687D;--btn-bottom:#075A6D;--on-btn:#FFFFFF;--on-acc:#FFFFFF;
+ --ok:#0D6230;--warn:#873D05;--er:#A51919;--pw-good:#075A6D;
  --orb-deep:#003049;--orb-mid:#0E86B0;--orb-light:#5FD3EE;--orb-white:#E8FDFF;
  --orb-rim:#1BA9D6;--orb-shine:#D9FBFF;--orb-smoke:#7ACDE3;--orb-wisp:#C4F3FB}
 *{box-sizing:border-box;margin:0}
@@ -173,8 +174,8 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 .theme[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 .theme:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 .theme i{width:14px;height:14px;border-radius:50%;border:1px solid var(--mu);background:#070B12}
-.theme.system i{background:linear-gradient(90deg,#EAF4F8 50%,#070B12 50%)}
-.theme.light i{background:#EAF4F8}
+.theme.system i{background:linear-gradient(90deg,#BCCCD7 50%,#070B12 50%)}
+.theme.light i{background:#BCCCD7}
 .acct b.path{font:500 12px var(--m);overflow-wrap:anywhere}
 .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:12px;background:var(--surface-2)}
 .list li{display:flex;flex-direction:column;gap:3px;padding:11px 16px;font-size:14px}.list li+li{border-top:1px solid var(--ln)}

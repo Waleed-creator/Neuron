@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
   // whatever the computer says. Each change recolours everything at once and is kept; the orb stays cyan.
   const themeButtons = () => js("[...document.querySelectorAll('.themes .theme')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()");
   const looks = (theme, background) => js(`document.documentElement.dataset.theme === '${theme}' && getComputedStyle(document.body).backgroundColor === '${background}'`);
-  const dark = 'rgb(7, 11, 18)', light = 'rgb(188, 204, 215)';
+  const dark = 'rgb(7, 11, 18)', light = 'rgb(230, 235, 241)';
   // The orb's average colour (the bitmap is blue, green, red, alpha).
   const orbColour = async () => {
     const px = (await wc.capturePage(await orbBox())).toBitmap(), sum = [0, 0, 0];

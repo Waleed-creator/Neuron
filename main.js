@@ -19,7 +19,7 @@ const DATA_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), 
 const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
 // Each look's background colour (src/styles.css --bg): the window's own colour, and the plain
 // start-up picture GNOME shows before each login and while NEURON restarts (boot-pictures.js).
-const LOOK_COLOURS = { light: '#BCCCD7', dark: '#070B12' };
+const LOOK_COLOURS = { light: '#E6EBF1', dark: '#070B12' };
 
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'neuron.log');

@@ -71,28 +71,28 @@ const darkLook = Look(
   onBad: Color(0xFF04121A),
 );
 
-// Soft panels on a misty blue-grey, calm rather than bright white. Deep cyan for buttons and small
-// marks (white on it about 7.8:1), and status colours dark enough to read on the background (each
-// 4.5:1 or more).
+// White cards on a soft slate grey, which keeps them apart and the screen from glaring. Deep cyan
+// for buttons and small marks (white on it about 5.6:1), and status colours dark enough to read on
+// the background (each 4.5:1 or more).
 const lightLook = Look(
   brightness: Brightness.light,
-  bg: Color(0xFFBCCCD7),
-  surface: Color(0xFFE8EEF2),
-  surface2: Color(0xFFE8EEF2),
-  holo: Color(0xFF075A6D),
-  accent: Color(0xFF075A6D),
+  bg: Color(0xFFE6EBF1),
+  surface: Color(0xFFFFFFFF),
+  surface2: Color(0xFFFFFFFF),
+  holo: Color(0xFF0B7285),
+  accent: Color(0xFF0B7285),
   onAccent: Color(0xFFFFFFFF),
-  button: Color(0xFF075A6D),
+  button: Color(0xFF0B7285),
   onButton: Color(0xFFFFFFFF),
-  text: Color(0xFF0B1220),
-  muted: Color(0xFF37475B),
-  line: Color(0xFFADBCC8),
-  grid: Color(0x12075A6D),
-  glow: Color(0xFF38D5F0),
+  text: Color(0xFF17212F),
+  muted: Color(0xFF526072),
+  line: Color(0xFFCBD3DD),
+  grid: Color(0x120B7285),
+  glow: Color(0xFF65C8D5),
   orb: lightOrb,
-  good: Color(0xFF0D6230),
-  warn: Color(0xFF873D05),
-  bad: Color(0xFFA51919),
+  good: Color(0xFF127540),
+  warn: Color(0xFF8F5309),
+  bad: Color(0xFFB42332),
   onBad: Color(0xFFFFFFFF),
 );
 

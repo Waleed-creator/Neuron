@@ -38,27 +38,6 @@ wait_for '[ -n "$(visibility)" ]'
 check "$([ "$(js 'global.get_window_actors().filter(a => a.meta_window.get_window_type() === 1).length')" = 1 ] && echo true)" \
   "NEURON's window is the desktop"
 js 'Main.overview.hide()' >/dev/null; sleep 5
-# The start-up screen was captured for the look it showed, and that picture is the one in use
-# (boot-pictures.js): the next login and the lock screen show the look on screen.
-kept=$(ls "$WORK"/data/neuron/boot-background-*.jpg 2>/dev/null)
-check "$([ "$(echo "$kept" | wc -w)" = 1 ] && cmp -s "$kept" "$WORK/data/neuron/boot-background.jpg" && echo true)" \
-  "the start-up picture is kept for the look on screen ($(basename "${kept:-none}")) and is the one in use"
-# The computer turns dark (System follows it): the picture in use turns dark at once. NEURON has
-# not started in Dark here, so a plain picture of its colour stands in; back to light, light's own.
-in_use="$WORK/data/neuron/boot-background.jpg"
-# The lock screen loads that picture through GNOME's picture cache, which must let go of it when
-# NEURON puts a new one in its place, or the next lock would still show the old look.
-js "(() => { const c = imports.gi.St.TextureCache.get_default(), f = imports.gi.Gio.File.new_for_path('$in_use'); c.load_file_to_cairo_surface(f, 1, 1); global._neuronPictureChanged = false; global._neuronPictureId = c.connect('texture-file-changed', (_c, g) => { if (g.equal(f)) global._neuronPictureChanged = true; }); return 1; })()" >/dev/null
-gsettings set org.gnome.desktop.interface color-scheme prefer-dark
-wait_for '! cmp -s "$kept" "$in_use"'
-check "$([ "$(stat -c %s "$in_use")" -lt 2000 ] && [ ! -e "$WORK/data/neuron/boot-background-dark.jpg" ] && echo true)" \
-  'when the computer turns dark, the start-up picture in use turns plain dark at once'
-wait_for '[ "$(js global._neuronPictureChanged)" = true ]'
-check "$([ "$(js global._neuronPictureChanged)" = true ] && echo true)" "GNOME's picture cache lets go of the old start-up picture, so the lock screen shows the new look"
-js 'imports.gi.St.TextureCache.get_default().disconnect(global._neuronPictureId)' >/dev/null
-gsettings set org.gnome.desktop.interface color-scheme default
-wait_for 'cmp -s "$kept" "$in_use"'
-check "$(cmp -s "$kept" "$in_use" && echo true)" 'and back to light, the light start-up picture is in use again'
 
 # The live view of NEURON on the shown workspace: visible, with a source, laid out, rounded,
 # and placed where the window is (the window actor's own position and size, scaled).
@@ -95,6 +74,31 @@ js 'Main.overview.showApps()' >/dev/null; sleep 2; shot show-apps
 check "$([ "$(visibility)" = overview ] && echo "$(js "$LIVE")" | grep -q '"visible":true' && echo true)" \
   'Show Apps shows NEURON live too'
 js 'Main.overview.hide()' >/dev/null; sleep 2
+
+# The start-up picture is a plain picture of the look on screen, no picture of a screen
+# (boot-pictures.js): the next login and a restart start on NEURON's colour, and its start-up
+# screen comes up on it.
+start="$WORK/data/neuron/boot-background.jpg"
+cp "$start" "$WORK/start-light.jpg" 2>/dev/null
+check "$([ -f "$start" ] && [ "$(stat -c %s "$start")" -lt 2000 ] && ! ls "$WORK"/data/neuron/boot-background-*.jpg >/dev/null 2>&1 && echo true)" \
+  'the start-up picture is a plain picture of the look on screen'
+# The lock screen shows NEURON's picture of itself (the wallpaper file). GNOME's picture cache
+# must let go of it when NEURON takes a new one, or the next lock would still show the old look.
+shown="$WORK/data/neuron/desktop-background.jpg"
+wait_for '[ -f "$shown" ]'
+js "(() => { const c = imports.gi.St.TextureCache.get_default(), f = imports.gi.Gio.File.new_for_path('$shown'); c.load_file_to_cairo_surface(f, 1, 1); global._neuronPictureChanged = false; global._neuronPictureId = c.connect('texture-file-changed', (_c, g) => { if (g.equal(f)) global._neuronPictureChanged = true; }); return 1; })()" >/dev/null
+# The computer turns dark (System follows it): the start-up picture turns plain dark at once.
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+wait_for '! cmp -s "$WORK/start-light.jpg" "$start"'
+check "$([ "$(stat -c %s "$start")" -lt 2000 ] && ! cmp -s "$WORK/start-light.jpg" "$start" && echo true)" \
+  'when the computer turns dark, the start-up picture turns plain dark at once'
+wait_for '[ "$(js global._neuronPictureChanged)" = true ]'
+check "$([ "$(js global._neuronPictureChanged)" = true ] && echo true)" \
+  "NEURON takes its picture again in the new look and GNOME's picture cache lets go of the old one, so the lock screen shows it"
+js 'imports.gi.St.TextureCache.get_default().disconnect(global._neuronPictureId)' >/dev/null
+gsettings set org.gnome.desktop.interface color-scheme default
+wait_for 'cmp -s "$WORK/start-light.jpg" "$start"'
+check "$(cmp -s "$WORK/start-light.jpg" "$start" && echo true)" 'and back to light, the start-up picture is plain light again'
 
 # The opening, ten times slower, photographed on the way (for a look; not checked).
 js 'imports.gi.St.Settings.get().slow_down_factor = 10' >/dev/null

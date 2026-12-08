@@ -52,10 +52,13 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = 'dark';
   startCore();
   createCoreIpc({ sessionFile, log: (...a) => console.log('  [neuron]', ...a), attempts: 20, intervalMs: 250 }).handleCoreRequests();
+  // As main.js says to a page that is ready in a window on screen: it comes up at once.
+  ipcMain.on('neuron:ready', (event) => event.sender.send('neuron:shown'));
   const win = new BrowserWindow({ width: 1600, height: 900, show: false, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, preload: path.join(repo, 'preload.js') } });
   const wc = win.webContents;
   const js = (code) => wc.executeJavaScript(code);
-  const bodyText = () => js('document.body.innerText');
+  // The text on screen: not that of a screen put together behind the start-up screen (App.tsx).
+  const bodyText = () => js("[...document.querySelectorAll('#root > :not(.screens.behind)')].map((e) => e.innerText).join('\\n')");
   // Case does not matter: some labels are upper case through CSS, which innerText follows.
   const until = async (text, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await bodyText()).toLowerCase().includes(text.toLowerCase())) return true; await wait(150); } return false; };
   // Waits up to 3 s for the button: after a request its label comes back with an animation.
@@ -68,7 +71,7 @@ app.whenReady().then(async () => {
     return false;
   };
   const fill = async (label, value) => { const ok = await js(`(() => { const l = [...document.querySelectorAll('.field label')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return false; l.parentElement.querySelector('input').focus(); return true; })()`); if (ok) { wc.insertText(value); await wait(80); } return ok; };
-  const onHome = async (ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js("!!document.querySelector('.home .holo')")) return true; await wait(150); } return false; };
+  const onHome = async (ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js("!!document.querySelector('.screens:not(.behind) .home .holo')")) return true; await wait(150); } return false; };
   const ringNode = async (label) => { if (!(await js("!!document.querySelector('.ring')"))) await js("document.querySelector('.holo').click()"); await wait(450); return click(label); };
   const shot = async (name) => { await wait(1200); fs.writeFileSync(path.join(work, 'shots', name), (await wc.capturePage()).toPNG()); };
   const open = async () => { await win.loadFile(path.join(repo, 'renderer-dist/index.html')); };
@@ -76,9 +79,10 @@ app.whenReady().then(async () => {
   await open();
   const opened = Date.now();
   check(await until('Securing your session'), 'start shows "Securing your session" first');
-  await wait(300); fs.writeFileSync(path.join(work, 'shots', '0-loading.png'), (await wc.capturePage()).toPNG());
+  // Once it has come up (main.tsx), well within its 2 s.
+  await wait(900); fs.writeFileSync(path.join(work, 'shots', '0-loading.png'), (await wc.capturePage()).toPNG());
   // The orb is drawn: the middle of its box is bright, not the dark background behind it.
-  const orbMiddle = await js("(r => r && { x: Math.round(r.x + r.width / 2) - 4, y: Math.round(r.y + r.height / 2) - 4, width: 8, height: 8 })(document.querySelector('canvas.orb')?.getBoundingClientRect())");
+  const orbMiddle = await js("(r => r && { x: Math.round(r.x + r.width / 2) - 4, y: Math.round(r.y + r.height / 2) - 4, width: 8, height: 8 })(document.querySelector('.securing canvas.orb')?.getBoundingClientRect())");
   const orbPixels = orbMiddle ? (await wc.capturePage(orbMiddle)).toBitmap() : Buffer.alloc(0);
   const orbLight = orbPixels.length ? orbPixels.reduce((sum, v, i) => (i % 4 === 3 ? sum : sum + v), 0) / (orbPixels.length * 3 / 4) : 0;
   check(orbLight > 80, `the start-up screen shows NEURON's orb (brightness ${Math.round(orbLight)} in its middle)`);
@@ -87,7 +91,7 @@ app.whenReady().then(async () => {
   check(await until('Get Started'), 'first run shows Welcome');
   check(await js("!!document.querySelector('.welcome .orblogo canvas.orb') && !document.querySelector('svg.logo')"), "Welcome's logo is NEURON's orb");
   await shot('0-welcome.png');
-  check(Date.now() - opened >= 800, `the start-up screen stays at least 0.8 s (${Date.now() - opened} ms)`);
+  check(Date.now() - opened >= 2000, `the start-up screen stays at least 2 s (${Date.now() - opened} ms)`);
   await open(); await until('Securing your session');
   check((await circuits()) === firstCircuits, 'the background circuits are the same at every start');
   await until('Get Started');
@@ -119,7 +123,15 @@ app.whenReady().then(async () => {
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
   check(await onHome(), 'saving the key ends on the home'); await shot('3-home.png');
   check(!(await js("!!document.querySelector('.topbar')")) && !(await bodyText()).includes('NEURON'), 'the home shows the core alone, no top bar');
-  await open(); check(await onHome() && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home');
+  // At start the home is put together behind the start-up screen, whose orb is in the home's
+  // place and size, and comes in as that screen goes after 2 s (App.tsx).
+  await open(); const reopened = Date.now();
+  const orbBoxes = "JSON.stringify(['.securing canvas.orb', '.screens.behind .home .holo canvas.orb'].map((s) => document.querySelector(s)?.getBoundingClientRect()).map((r) => r && [r.x, r.y, r.width, r.height]))";
+  let boxes = [null, null];
+  for (const end = Date.now() + 1500; Date.now() < end && !(boxes[0] && boxes[1]); await wait(50)) boxes = JSON.parse(await js(orbBoxes));
+  check(Boolean(boxes[0] && boxes[1]), 'at start the home is put together behind the start-up screen');
+  check(Boolean(boxes[0]) && JSON.stringify(boxes[0]) === JSON.stringify(boxes[1]), `the start-up screen's orb is in the home's place and size (${JSON.stringify(boxes)})`);
+  check(await onHome() && Date.now() - reopened >= 2000 && !(await bodyText()).includes('Make a new recovery key'), 'once saved, start goes straight to the home, after the start-up screen');
 
   // The home: the core opens the ring, a node opens its panel, Esc goes back.
   // From here the page behaves as on the focused desktop: a hidden window never has the

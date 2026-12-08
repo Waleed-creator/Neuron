@@ -13,6 +13,7 @@ declare global {
       onVisibility(callback: (state: Visibility) => void): () => void
       sceneChanged(scene: string): void
       ready(): void
+      onShown(callback: () => void): void
       lockScreen(): void
       homeClear(clear: boolean): void
       themeChanged(theme: string): void

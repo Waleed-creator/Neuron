@@ -8,6 +8,9 @@ import phoneShader from '../../neuron/shaders/orb.frag?raw'
 // Without WebGL the box stays empty.
 
 const COLOURS=['deep','mid','light','white','rim','shine','smoke','wisp']
+// The time of the orb drawn last. A new orb goes on from it, so the start-up screen's orb and
+// the home's, which come in as it goes (App.tsx), are one picture while both are on screen.
+let latest={clock:0,at:0}
 // The orb's own clock only runs while it moves. The GPU's 32-bit floats grow coarse with big
 // times (at a million seconds the motion stutters), so past this it starts again from 0 the
 // next time it wakes: about 3 hours of use.
@@ -58,13 +61,14 @@ export default function Orb({size=300}:{size?:number}){
     colour()
     const uTime=gl.getUniformLocation(p,'uTime'),still=matchMedia('(prefers-reduced-motion:reduce)').matches
     const root=document.documentElement,idle=()=>root.classList.contains('neuron-idle')
-    let raf=0,last=0,clock=0,speed=1
+    let raf=0,last=latest.at,clock=latest.clock,speed=1
     const draw=(now:number)=>{
       // After NEURON was hidden the frame is long: the orb goes on where it stopped.
       const dt=last?Math.min(.1,(now-last)/1000):0
       last=now
       speed+=((idle()?0:1)-speed)*Math.min(1,dt*2.5)
       clock+=dt*speed
+      latest={clock,at:now}
       gl.uniform1f(uTime,clock);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
       if(still||(idle()&&speed<.02)){raf=0;return} // the last frame stays on screen
       raf=requestAnimationFrame(draw)

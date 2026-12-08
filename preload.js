@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('neuron', {
   ready() {
     ipcRenderer.send('neuron:ready');
   },
+  // NEURON's window is on screen: the page comes up softly.
+  onShown(callback) {
+    ipcRenderer.once('neuron:shown', () => callback());
+  },
   // Locks the screen (GNOME's lock screen).
   lockScreen() {
     ipcRenderer.send('neuron:lock');

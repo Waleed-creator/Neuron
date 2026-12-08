@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { app, BrowserWindow, Menu, ipcMain, nativeImage, screen, shell } = require('electron');
-const { bootPictures, writeFileAtomic } = require('./boot-pictures');
+const { showStartupColour, writeFileAtomic } = require('./boot-pictures');
 const { createCoreIpc } = require('./core-ipc');
 
 // Desktop mode: NEURON is launched by the GNOME extension "neuron-desktop@neuron",
@@ -17,11 +17,8 @@ const RUNTIME_DIR = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), 'neuro
 const VISIBILITY_FILE = 'visibility';
 const DATA_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'neuron');
 const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
-// NEURON's start-up screen, captured once per look (boot-pictures.js). The one of the look on
-// screen becomes the wallpaper before each login and while NEURON restarts or the screen is locked.
-const BOOT_PICTURES = bootPictures(DATA_DIR);
 // Each look's background colour (src/styles.css --bg): the window's own colour, and the plain
-// start-up picture of a look NEURON has not started in yet.
+// start-up picture GNOME shows before each login and while NEURON restarts (boot-pictures.js).
 const LOOK_COLOURS = { light: '#EAF4F8', dark: '#070B12' };
 
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
@@ -33,8 +30,6 @@ const WALLPAPER_FIRST_DELAY_MS = 2500;
 const WALLPAPER_SCENE_DELAY_MS = 2500;
 // The window appears once its first screen is painted, or after this long at most.
 const WINDOW_SHOW_FALLBACK_MS = 3000;
-// The start-up screen is captured this long after the window appears.
-const BOOT_PICTURE_DELAY_MS = 400;
 const HANG_RELOAD_MS = 10000;
 const MAX_RENDERER_CRASHES = 3;
 const RENDERER_CRASH_WINDOW_MS = 60000;
@@ -149,6 +144,12 @@ if (!app.requestSingleInstanceLock()) {
     homeBusy = !clear;
     if (clear && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
+  // The page comes up softly once its window is on screen (src/main.tsx). A window that is
+  // already there (not in desktop mode, or after a reload) says so at once; in desktop mode
+  // the window first appears when the start-up screen is ready (createWindow).
+  ipcMain.on('neuron:ready', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) mainWindow.webContents.send('neuron:shown');
+  });
   // The look on screen, said at start and on every change (Settings, or the computer's own light
   // or dark setting while System is chosen): the window's own colour and the start-up picture
   // follow it at once. After a change the wallpaper picture is taken again once the home is clear.
@@ -159,7 +160,7 @@ if (!app.requestSingleInstanceLock()) {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(LOOK_COLOURS[look]);
     if (!isDesktopMode) return;
     try {
-      BOOT_PICTURES.show(look, () => plainPicture(LOOK_COLOURS[look]));
+      showStartupColour(DATA_DIR, plainPicture(LOOK_COLOURS[look]));
     } catch (error) {
       log('could not show the start-up picture:', error.message);
     }
@@ -224,7 +225,7 @@ function createWindow() {
 
   if (isDesktopMode) {
     // Shown once the first frame is painted AND the page says its start-up screen is in
-    // place, so it never appears blank or half drawn over the picture behind it.
+    // place; the page then comes up softly on the plain start-up picture behind it.
     let painted = false;
     let pageReady = false;
     let shown = false;
@@ -233,8 +234,8 @@ function createWindow() {
       shown = true;
       fitToScreen();
       mainWindow.show();
+      mainWindow.webContents.send('neuron:shown');
       scheduleWallpaper(WALLPAPER_FIRST_DELAY_MS);
-      setTimeout(saveBootPicture, BOOT_PICTURE_DELAY_MS);
     };
     mainWindow.once('ready-to-show', () => {
       painted = true;
@@ -318,7 +319,7 @@ function sendVisibility() {
   mainWindow.webContents.send('neuron:visibility', visibility === 'hidden' ? 'hidden' : 'visible');
 }
 
-// ---- wallpaper: a picture of NEURON for boot, restarts and the lock screen ---------
+// ---- wallpaper: a picture of NEURON's screen, also the lock screen's (blurred) -----
 
 // A later request never brings an earlier one forward: a new screen still gets the
 // time its entrance animations need.
@@ -334,7 +335,8 @@ function scheduleWallpaper(delayMs) {
 
 async function saveWallpaper() {
   if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || allowQuit) return;
-  if (visibility !== 'visible' || homeBusy) {
+  // The start-up screen is no picture of NEURON: the screen after it is taken (neuron:scene).
+  if (visibility !== 'visible' || homeBusy || scene === 'loading') {
     wallpaperPending = true; // taken once NEURON is back on screen and its home is clear
     return;
   }
@@ -354,21 +356,7 @@ async function saveWallpaper() {
   }
 }
 
-// The start-up screen becomes the boot picture of the look it shows, taken while it is on screen.
-async function saveBootPicture() {
-  if (!mainWindow || mainWindow.isDestroyed() || scene !== 'loading' || !look) return;
-  const shown = look;
-  try {
-    const image = await mainWindow.webContents.capturePage();
-    // Moved on or changed look meanwhile: the capture may hold something else, so keep the old picture.
-    if (image.isEmpty() || scene !== 'loading' || look !== shown) return;
-    BOOT_PICTURES.save(shown, image.toJPEG(90));
-  } catch (error) {
-    log('could not save the boot picture:', error.message);
-  }
-}
-
-// A small picture in one colour ('#RRGGBB'): GNOME and the lock screen stretch it over the screen.
+// A small picture in one colour ('#RRGGBB'): GNOME stretches it over the screen.
 function plainPicture(colour) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
   const bitmap = Buffer.alloc(16 * 16 * 4);

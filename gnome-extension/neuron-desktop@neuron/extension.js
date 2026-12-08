@@ -7,7 +7,7 @@
  *  - tells NEURON when it is completely covered, so it can pause its animations
  *  - shows NEURON live in Activities and Show Apps, rounded like GNOME's wallpaper there
  *  - uses NEURON's own picture as the wallpaper (seen while NEURON starts or restarts)
- *  - shows NEURON's start-up picture on the lock screen and while NEURON restarts
+ *  - shows NEURON's picture of itself on the lock screen, and its start-up picture while it restarts
  *  - relaunches NEURON if it exits or crashes
  *  - stops NEURON and restores the previous wallpaper when this extension is disabled
  *
@@ -38,7 +38,7 @@ const RUNTIME_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'neuron']
 const VISIBILITY_FILE = GLib.build_filenamev([RUNTIME_DIR, 'visibility']);
 const WALLPAPER_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'neuron']);
 const WALLPAPER_FILE = GLib.build_filenamev([WALLPAPER_DIR, 'desktop-background.jpg']);
-// NEURON's start-up screen ("Securing your session"), captured by NEURON.
+// NEURON's start-up picture: plain, in the colour of NEURON's look (boot-pictures.js).
 const BOOT_PICTURE_FILE = GLib.build_filenamev([WALLPAPER_DIR, 'boot-background.jpg']);
 const ORIGINAL_WALLPAPER_FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'neuron', 'original-background.json']);
 const BACKGROUND_SCHEMA = 'org.gnome.desktop.background';
@@ -525,10 +525,11 @@ export default class NeuronDesktopExtension extends Extension {
         // eslint-disable-next-line @typescript-eslint/no-this-alias -- the patched functions run with GNOME's object as this
         const ext = this;
 
-        // The lock screen shows NEURON's start-up picture, blurred like GNOME's own, instead
-        // of the desktop wallpaper, which during a session is the live picture of NEURON.
+        // The lock screen shows NEURON's picture of its clear home (the wallpaper file, taken
+        // with nothing open on it), blurred like GNOME's own; until NEURON has taken one after
+        // the login, the plain start-up picture that file holds.
         this._patch(UnlockDialogUI.UnlockDialog.prototype, '_createBackground', original => function (monitorIndex) {
-            if (!GLib.file_test(BOOT_PICTURE_FILE, GLib.FileTest.EXISTS))
+            if (!GLib.file_test(WALLPAPER_FILE, GLib.FileTest.EXISTS))
                 return original.call(this, monitorIndex);
             try {
                 const monitor = Main.layoutManager.monitors[monitorIndex];
@@ -540,7 +541,7 @@ export default class NeuronDesktopExtension extends Extension {
                     height: monitor.height,
                     effect: new Shell.BlurEffect({name: 'blur'}),
                 });
-                const uri = Gio.File.new_for_path(BOOT_PICTURE_FILE).get_uri();
+                const uri = Gio.File.new_for_path(WALLPAPER_FILE).get_uri();
                 widget.add_child(new St.Widget({
                     width: monitor.width,
                     height: monitor.height,

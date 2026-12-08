@@ -143,6 +143,12 @@ kbd{font:500 11px var(--m);padding:2px 7px;border:1px solid var(--ln);border-rad
 .node:hover .ni,.node:focus-visible .ni{border-color:var(--holo);box-shadow:0 0 30px -4px color-mix(in srgb,var(--holo) 75%,transparent)}
 /* Keyboard focus on a node lights its circle (above) and its name: no box around it. */
 .node:focus-visible{outline:0}.node:focus-visible .nl{color:var(--holo)}
+/* In Light a glow does not lift the nodes off the pale home, so they are white with a firmer edge
+   and a soft shadow, with bolder icons, and a halo of the background keeps the traces off the names. */
+:root[data-theme=light] .node .ni{background:var(--surface);border-color:color-mix(in srgb,var(--holo) 55%,transparent);box-shadow:0 3px 12px -3px var(--shadow),0 0 0 4px color-mix(in srgb,var(--holo) 7%,transparent)}
+:root[data-theme=light] .node:hover .ni,:root[data-theme=light] .node:focus-visible .ni{border-color:var(--holo);box-shadow:0 4px 16px -3px var(--shadow),0 0 24px -4px color-mix(in srgb,var(--holo) 60%,transparent)}
+:root[data-theme=light] .node .ni svg{stroke-width:2}
+:root[data-theme=light] .node .nl{text-shadow:0 0 2px var(--bg),0 0 4px var(--bg),0 0 8px var(--bg),0 0 12px var(--bg)}
 /* Panels open over the home, on the right */
 .panel{position:fixed;top:30px;right:30px;bottom:30px;width:min(440px,calc(100vw - 60px));z-index:20;display:flex;flex-direction:column;padding:22px 24px}
 .panel header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--ln)}

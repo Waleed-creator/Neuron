@@ -2,7 +2,14 @@
 
 ## Baseline
 
-On 2026-12-11, local and remote `main` matched at `964254d` (1.8.8). Ubuntu and the connected Android phone both reported 1.8.8, Android build 9. These are historical checks. For a new status request, check Git or the device directly.
+Release baseline on 2026-12-11: `e8da761` (1.8.9, Android build 10). Ubuntu and the connected OPPO both reported 1.8.9 after installation.
+
+## Adding features
+
+- Start from one user action and its expected result on desktop and phone. Use the map below to trace just that path and its callers. Keep chat updates short and record new decisions or measurements once here.
+- For shared Hub behaviour, reuse the API schema and business logic in the core. When the contract changes, check an older phone against the new Hub and a newer phone against the old Hub. When storage changes, test upgrading a populated database or cached snapshot.
+- Measure the affected operation before and after on the same device and data. For startup, measure time to usable Home. For animation, compare frame gaps in both themes. For a Hub feature, compare request count and elapsed time.
+- During development, run the tests for the changed path and one relevant failure case. Expand to both clients for shared changes and use the release suites before packaging.
 
 ## Where things live
 
@@ -47,6 +54,6 @@ On 2026-12-11, local and remote `main` matched at `964254d` (1.8.8). Ubuntu and 
 - Desktop remembers the explicit theme for startup. Older profiles can recover their last known colour from the plain boot picture. Isolated GNOME tests kept the wallpaper and renderer in agreement in both opposite-theme combinations.
 - Android splash swaps the decoded background, avatar and eyes together and preserves pulse progress. OPPO checks used a separate app ID with fresh pairing state. Home offers retry when Keystore is unavailable. Waiting for approval scrolls in landscape with enlarged text. Widget tests cover both themes and recovery.
 - Local Android upgrades keep the 1.8.8 signer. For distribution, Gradle can load the intended keystore from ignored `neuron/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Relative keystore paths start in `neuron/android/`. Verify the signer before publishing. A differently signed APK cannot directly replace existing installs without a compatible signing lineage.
-- Verification on 2026-12-11: 128 unit, 129 Electron, 24 GNOME and 37 Flutter checks passed, plus 10 VM power cuts. The OPPO test app was removed after six cold-start/theme-switch runs. The installed release remains 1.8.8.
+- Verification on 2026-12-11: 128 unit, 129 Electron, 24 GNOME and 37 Flutter checks passed, plus 10 VM power cuts. The OPPO test app was removed after six cold-start/theme-switch runs.
 
 - Packaged desktop 1.8.9 (amd64) and Android 1.8.9+10 under `release/1.8.9/`. APT simulated the upgrade from 1.8.8. The universal APK passed signature and archive verification, and its signer matched the APK installed on the OPPO. Installation is manual.

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
 import '../src/look.dart';
+import '../src/slate_scaffold.dart';
 import '../src/session.dart';
 
 /// A paired phone that waits until one of the user's other phones approves it.
@@ -52,7 +53,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SlateScaffold(
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -65,7 +66,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
                 'Open NEURON on a phone that is already paired with ${widget.session.paired.hubName} and approve '
                 '"${widget.session.paired.deviceName}". This asks again every few seconds.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: context.look.muted, fontSize: 15, height: 1.5),
+                style: TextStyle(color: context.look.onBackdrop, fontSize: 15, height: 1.5),
               ),
               const SizedBox(height: 24),
               if (!_reachable) const Notice("Can't reach the Hub right now. Still trying.", problem: true, icon: Icons.cloud_off),

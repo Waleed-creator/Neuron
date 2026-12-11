@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -10,24 +9,17 @@ import 'screens/waiting_screen.dart';
 import 'src/device_key.dart';
 import 'src/look.dart';
 import 'src/session.dart';
+import 'src/slate_scaffold.dart';
 import 'src/store.dart';
 
 // NEURON on a family phone: pairs with the Hub (the home computer) from its QR, then shows the
 // Hub's state and activity, and approves new phones (Phase 4, Module 7).
-// The start-up orb's shader is compiled before the first frame, while Android still shows its
-// own plain splash; without the shader the start-up screen just has no orb.
 // The look follows Android's own dark-mode setting, also while NEURON is open: Light or Dark,
 // as on the desktop (lib/src/look.dart). Android's splash follows it too (res/values-night).
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final orb = await ui.FragmentProgram.fromAsset('shaders/orb.frag').then<ui.FragmentProgram?>((p) => p, onError: (Object _) => null);
-  runApp(NeuronApp(orb: orb));
-}
+void main() => runApp(const NeuronApp());
 
 class NeuronApp extends StatefulWidget {
-  const NeuronApp({super.key, this.orb});
-
-  final ui.FragmentProgram? orb;
+  const NeuronApp({super.key});
 
   @override
   State<NeuronApp> createState() => _NeuronAppState();
@@ -39,12 +31,13 @@ class _NeuronAppState extends State<NeuronApp> {
 
   // Like the desktop's "Securing your session…", the start-up screen stays until the phone is
   // ready: for a paired phone, until the Hub's first answer (or until it is clear the Hub cannot
-  // be reached). It stays at least 1.5 s, so its orb is seen, and at most 4 s, because the home
+  // be reached). It stays at least 1.5 s, so the avatar is visible, and at most 4 s, because the home
   // computer may be off; the page underneath then shows what the Hub said last.
   static const _splashAtLeast = Duration(milliseconds: 1500);
   static const _splashAtMost = Duration(seconds: 4);
 
   bool _loading = true;
+  bool _storageUnavailable = false;
   Session? _session;
   bool _waiting = false;
   String? _notice;
@@ -55,23 +48,39 @@ class _NeuronAppState extends State<NeuronApp> {
   @override
   void initState() {
     super.initState();
-    // Both limits count from the first frame, when the orb is on screen.
+    // Both limits count from the first frame, when the loading screen appears.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _splashTimers.addAll([
         Timer(_splashAtLeast, () => _endSplashWhenReady(longEnough: true)),
         Timer(_splashAtMost, () => _endSplashWhenReady(tooLong: true)),
       ]);
     });
-    _store
-        .paired()
-        .then(
-          (paired) => setState(() {
-            _session = paired == null ? null : Session(paired, _key);
-            _loading = false;
-          }),
-          onError: (Object _) => setState(() => _loading = false),
-        )
-        .whenComplete(_endSplashWhenReady);
+    _readPairing();
+  }
+
+  Future<void> _readPairing() async {
+    try {
+      final paired = await _store.paired().timeout(_splashAtMost);
+      if (!mounted) return;
+      setState(() {
+        _session = paired == null ? null : Session(paired, _key);
+        _storageUnavailable = false;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _storageUnavailable = true;
+        _loading = false;
+      });
+    }
+    _endSplashWhenReady();
+  }
+
+  void _retryStorage() {
+    if (_loading) return;
+    setState(() => _loading = true);
+    _readPairing();
   }
 
   @override
@@ -114,10 +123,21 @@ class _NeuronAppState extends State<NeuronApp> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    final page = _loading
+    final page = _storageUnavailable
+        ? SlateScaffold(
+            body: SafeArea(child: Center(child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Couldn’t read the saved pairing on this phone.', textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: _loading ? null : _retryStorage, child: Text(_loading ? 'Reading…' : 'Try again')),
+              ]),
+            ))),
+          )
+        : _loading
         ? null
         : session == null
-        ? PairScreen(deviceKey: _key, onPaired: _paired, notice: _notice)
+        ? PairScreen(deviceKey: _key, onPaired: _paired, notice: _notice, cameraEnabled: _splashGone)
         : _waiting
         ? WaitingScreen(session: session, onApproved: () => setState(() => _waiting = false), onUnpaired: _unpaired)
         : HomeScreen(
@@ -137,7 +157,11 @@ class _NeuronAppState extends State<NeuronApp> {
       // The page loads under the start-up screen, which then fades away.
       home: Stack(
         children: [
-          if (page != null) Positioned.fill(key: const ValueKey('page'), child: page),
+          if (page != null)
+            Positioned.fill(
+              key: const ValueKey('page'),
+              child: Offstage(offstage: !_splashFading, child: page),
+            ),
           if (!_splashGone)
             Positioned.fill(
               key: const ValueKey('splash'), // the page appearing under it must not restart it
@@ -147,7 +171,7 @@ class _NeuronAppState extends State<NeuronApp> {
                   opacity: _splashFading ? 0 : 1,
                   duration: const Duration(milliseconds: 400),
                   onEnd: () => setState(() => _splashGone = true),
-                  child: SplashScreen(orb: widget.orb),
+                  child: const SplashScreen(),
                 ),
               ),
             ),

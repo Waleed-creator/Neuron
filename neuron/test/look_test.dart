@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:neuron/main.dart';
 import 'package:neuron/screens/home_screen.dart';
-import 'package:neuron/screens/splash_screen.dart';
 import 'package:neuron/src/look.dart';
 import 'package:neuron/src/session.dart';
 import 'package:neuron/src/store.dart';
@@ -43,7 +42,7 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const NeuronApp());
-    expect(tester.widget<Scaffold>(find.descendant(of: find.byType(SplashScreen), matching: find.byType(Scaffold))).backgroundColor, darkLook.bg);
+    expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).image?.image == AssetImage('assets/slate/dark-landscape.webp')), findsWidgets);
     // The start-up screen stays at most 4 s, then fades to the home.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();

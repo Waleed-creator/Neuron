@@ -1,8 +1,8 @@
 // NEURON's two looks, Light and Dark. Settings offers System (the default: the look the computer's
 // light or dark setting asks for, followed as it changes), Light or Dark. This computer keeps the
 // choice in NEURON's own profile (localStorage). styles.css holds both looks and <html data-theme>
-// picks one; the orb and the background, which draw their own colours, read them again on the
-// 'neuron-theme' event.
+// picks one; the background and the home's avatar (its Light or Dark materials), which
+// draw their own colours, read them again on the 'neuron-theme' event.
 
 export type Look='light'|'dark'
 export type Choice='system'|Look

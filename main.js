@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { app, BrowserWindow, Menu, ipcMain, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, nativeImage, nativeTheme, screen, shell } = require('electron');
 const { showStartupColour, writeFileAtomic } = require('./boot-pictures');
 const { createCoreIpc } = require('./core-ipc');
 
@@ -19,7 +19,7 @@ const DATA_DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), 
 const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
 // Each look's background colour (src/styles.css --bg): the window's own colour, and the plain
 // start-up picture GNOME shows before each login and while NEURON restarts (boot-pictures.js).
-const LOOK_COLOURS = { light: '#E6EBF1', dark: '#070B12' };
+const LOOK_COLOURS = { light: '#B9C5CA', dark: '#253942' };
 
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'neuron.log');
@@ -41,8 +41,9 @@ let allowQuit = false;
 let visibility = 'visible';
 let wallpaperTimer = null;
 let wallpaperDue = 0;
+let wallpaperRevision = 0;
 let wallpaperPending = false; // a picture is due, but NEURON was not on screen or its home not clear
-let homeBusy = false; // the ring, a panel or the search is open on the home (preload homeClear)
+let homeBusy = true; // the ring, a panel or the search is open on the home (preload homeClear)
 let look = null; // 'light' or 'dark', as the page last said (preload themeChanged)
 let scene = null; // the page's current screen (see preload sceneChanged)
 let hangTimer = null;
@@ -94,6 +95,14 @@ if (!app.requestSingleInstanceLock()) {
     log(`starting (${isDesktopMode ? 'desktop' : 'window'} mode, Electron ${process.versions.electron})`);
     Menu.setApplicationMenu(null);
     coreIpc.handleCoreRequests();
+    if (isDesktopMode) {
+      // Older releases could leave a capture of an account screen on disk.
+      try {
+        writeFileAtomic(WALLPAPER_FILE, plainPicture(LOOK_COLOURS[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']));
+      } catch (error) {
+        log('could not reset the desktop picture:', error.message);
+      }
+    }
     createWindow();
     coreIpc.waitForCore();
     if (isDesktopMode) {
@@ -135,14 +144,15 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.on('neuron:lock', () => openDetached('loginctl', ['lock-session']));
   ipcMain.on('neuron:scene', (_event, name) => {
+    wallpaperRevision++;
     scene = String(name);
-    homeBusy = false; // a new screen: nothing of the home is open any more
     scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
   // The wallpaper never shows the ring, a panel or the search: it waits for a clear home.
   ipcMain.on('neuron:home-clear', (_event, clear) => {
+    if (homeBusy !== !clear) wallpaperRevision++;
     homeBusy = !clear;
-    if (clear && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
+    if (clear) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
   // The page comes up softly once its window is on screen (src/main.tsx). A window that is
   // already there (not in desktop mode, or after a reload) says so at once; in desktop mode
@@ -156,6 +166,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('neuron:theme', (_event, theme) => {
     if (theme !== 'light' && theme !== 'dark') return;
     const changed = look !== null && look !== theme;
+    if (changed) wallpaperRevision++;
     look = theme;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(LOOK_COLOURS[look]);
     if (!isDesktopMode) return;
@@ -180,6 +191,7 @@ function fitToScreen() {
 }
 
 function createWindow() {
+  const backgroundColor = LOOK_COLOURS[look || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')];
   const desktopOptions = {
     ...screenBounds(),
     frame: false,
@@ -192,7 +204,7 @@ function createWindow() {
     skipTaskbar: true,
     hasShadow: false,
     show: false,
-    backgroundColor: '#070B12',
+    backgroundColor,
   };
 
   // Development / app-menu launch: same borderless full-screen look, but it can
@@ -201,11 +213,14 @@ function createWindow() {
     ...screenBounds(),
     frame: false,
     hasShadow: false,
-    backgroundColor: '#070B12',
+    backgroundColor,
   };
 
   mainWindow = new BrowserWindow({
     ...(isDesktopMode ? desktopOptions : devOptions),
+    // GNOME rounds the workspace preview itself. The full-monitor surface
+    // must also cover the corner pixels when another window is minimized.
+    roundedCorners: false,
     title: 'NEURON',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
@@ -219,6 +234,11 @@ function createWindow() {
 
   const contents = mainWindow.webContents;
   contents.on('context-menu', (_event, params) => showContextMenu(params));
+  contents.on('did-start-loading', () => {
+    wallpaperRevision++;
+    scene = null;
+    homeBusy = true;
+  });
   contents.on('did-finish-load', () => sendVisibility());
   // Links must not open new NEURON windows.
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -299,6 +319,7 @@ function watchVisibility() {
     }
     if (state !== 'hidden' && state !== 'overview') state = 'visible';
     if (state === visibility) return;
+    wallpaperRevision++;
     visibility = state;
     sendVisibility();
     if (state === 'visible' && wallpaperPending) scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
@@ -335,17 +356,24 @@ function scheduleWallpaper(delayMs) {
 
 async function saveWallpaper() {
   if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || allowQuit) return;
-  // The start-up screen is no picture of NEURON: the screen after it is taken (neuron:scene).
-  if (visibility !== 'visible' || homeBusy || scene === 'loading') {
+  if (visibility !== 'visible' || (scene === 'dash' && homeBusy)) {
     wallpaperPending = true; // taken once NEURON is back on screen and its home is clear
     return;
   }
   try {
+    // Unknown, loading and account scenes use a generated colour. Never capture them.
+    if (scene !== 'dash') {
+      const theme = look || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+      writeFileAtomic(WALLPAPER_FILE, plainPicture(LOOK_COLOURS[theme]));
+      wallpaperPending = false;
+      return;
+    }
+    const revision = wallpaperRevision;
     const image = await mainWindow.webContents.capturePage();
-    // Hidden or in Activities meanwhile: GNOME would swap the new picture in on screen,
-    // so take it once NEURON is back on the desktop.
-    if (visibility !== 'visible') {
+    // Discard a frame taken across a window, menu, scene or theme transition.
+    if (revision !== wallpaperRevision) {
       wallpaperPending = true;
+      if (visibility === 'visible') scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
       return;
     }
     if (image.isEmpty() || allowQuit) return;

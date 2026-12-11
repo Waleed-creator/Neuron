@@ -20,8 +20,6 @@ class Look extends ThemeExtension<Look> {
     required this.muted,
     required this.line,
     required this.grid,
-    required this.glow,
-    required this.orb,
     required this.good,
     required this.warn,
     required this.bad,
@@ -31,12 +29,13 @@ class Look extends ThemeExtension<Look> {
   final Brightness brightness;
   final Color bg, surface, surface2, holo, accent, onAccent, text, muted, line;
 
+  Color get onBackdrop => brightness == Brightness.dark ? const Color(0xFFD2DCE1) : const Color(0xFF1D2A32);
+
   /// Filled buttons ("Approve") and the text on them.
   final Color button, onButton;
 
-  /// The start-up screen's faint grid and the glow behind its orb.
-  final Color grid, glow;
-  final OrbColours orb;
+  /// Etched lines on the app's loading screen.
+  final Color grid;
 
   /// Good, warning and problem colours, and the text on [bad] ("Unpair", "Remove").
   final Color good, warn, bad, onBad;
@@ -51,48 +50,41 @@ class Look extends ThemeExtension<Look> {
 
 const darkLook = Look(
   brightness: Brightness.dark,
-  bg: Color(0xFF070B12),
-  surface: Color(0xFF0E1522),
-  surface2: Color(0xFF121B2B),
-  holo: Color(0xFF5EE6F5),
-  accent: Color(0xFF38D5F0),
-  onAccent: Color(0xFF04121A),
-  button: Color(0xFF38D5F0),
-  onButton: Color(0xFF04121A),
-  text: Color(0xFFE6EDF7),
-  muted: Color(0xFF8C9AB0),
-  line: Color(0x298CAFDC),
-  grid: Color(0x0F8CAFDC),
-  glow: Color(0xFF5EE6F5),
-  orb: darkOrb,
-  good: Color(0xFF34D399),
-  warn: Color(0xFFFBBF24),
-  bad: Color(0xFFF87171),
-  onBad: Color(0xFF04121A),
+  bg: Color(0xFF253942),
+  surface: Color(0xFF262F36),
+  surface2: Color(0xFF262F36),
+  holo: Color(0xFF8DA0AD),
+  accent: Color(0xFFA0B5C2),
+  onAccent: Color(0xFF1A2025),
+  button: Color(0xFF476372),
+  onButton: Color(0xFFF0F3F4),
+  text: Color(0xFFD5DCE0),
+  muted: Color(0xFFA1ADB5),
+  line: Color(0xFF53616B),
+  grid: Color(0x2B9CB1C0),
+  good: Color(0xFF84C8AD),
+  warn: Color(0xFFD3B57E),
+  bad: Color(0xFFED9D9F),
+  onBad: Color(0xFF1A2025),
 );
 
-// White cards on a soft slate grey, which keeps them apart and the screen from glaring. Deep cyan
-// for buttons and small marks (white on it about 5.6:1), and status colours dark enough to read on
-// the background (each 4.5:1 or more).
 const lightLook = Look(
   brightness: Brightness.light,
-  bg: Color(0xFFE6EBF1),
-  surface: Color(0xFFFFFFFF),
-  surface2: Color(0xFFFFFFFF),
-  holo: Color(0xFF0B7285),
-  accent: Color(0xFF0B7285),
-  onAccent: Color(0xFFFFFFFF),
-  button: Color(0xFF0B7285),
-  onButton: Color(0xFFFFFFFF),
-  text: Color(0xFF17212F),
-  muted: Color(0xFF526072),
-  line: Color(0xFFCBD3DD),
-  grid: Color(0x120B7285),
-  glow: Color(0xFF65C8D5),
-  orb: lightOrb,
-  good: Color(0xFF127540),
-  warn: Color(0xFF8F5309),
-  bad: Color(0xFFB42332),
+  bg: Color(0xFFB9C5CA),
+  surface: Color(0xFFE3E8EB),
+  surface2: Color(0xFFE3E8EB),
+  holo: Color(0xFF405E70),
+  accent: Color(0xFF405E70),
+  onAccent: Color(0xFFF0F3F4),
+  button: Color(0xFF476372),
+  onButton: Color(0xFFF0F3F4),
+  text: Color(0xFF26323A),
+  muted: Color(0xFF495962),
+  line: Color(0xFFA7B4BC),
+  grid: Color(0x363D5463),
+  good: Color(0xFF236747),
+  warn: Color(0xFF785B29),
+  bad: Color(0xFFA43441),
   onBad: Color(0xFFFFFFFF),
 );
 
@@ -114,49 +106,6 @@ SystemUiOverlayStyle systemBars(Look look) {
     systemNavigationBarIconBrightness: icons,
   );
 }
-
-/// The colours of NEURON's orb (shaders/orb.frag): the sphere from dark to bright, its lit rim
-/// and highlight, then the aura's smoke and bright wisps.
-class OrbColours {
-  const OrbColours({
-    required this.deep,
-    required this.mid,
-    required this.light,
-    required this.white,
-    required this.rim,
-    required this.shine,
-    required this.smoke,
-    required this.wisp,
-  });
-
-  final Color deep, mid, light, white, rim, shine, smoke, wisp;
-
-  /// In the order the shader takes them.
-  List<Color> get all => [deep, mid, light, white, rim, shine, smoke, wisp];
-}
-
-const darkOrb = OrbColours(
-  deep: Color(0xFF002640),
-  mid: Color(0xFF1799C7),
-  light: Color(0xFF94EDFC),
-  white: Color(0xFFF2FFFF),
-  rim: Color(0xFF4DD9FF),
-  shine: Color(0xFFE6FFFF),
-  smoke: Color(0xFF0F6180),
-  wisp: Color(0xFFBFFAFF),
-);
-
-// Cyan too, a deeper shade with light smoke: dark smoke would look dirty on a light background.
-const lightOrb = OrbColours(
-  deep: Color(0xFF003049),
-  mid: Color(0xFF0E86B0),
-  light: Color(0xFF5FD3EE),
-  white: Color(0xFFE8FDFF),
-  rim: Color(0xFF1BA9D6),
-  shine: Color(0xFFD9FBFF),
-  smoke: Color(0xFF7ACDE3),
-  wisp: Color(0xFFC4F3FB),
-);
 
 // The desktop's fonts (fonts/README.md) and shapes: buttons as its .btn, 50 high with corners of
 // 12 and bold 14 Manrope; cards with corners of 12; dialogs with 16, like its panels.
@@ -180,9 +129,9 @@ ThemeData neuronTheme(Look look) {
       outline: look.line,
     ),
     extensions: [look],
-    appBarTheme: AppBarTheme(backgroundColor: look.bg, foregroundColor: look.text, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: systemBars(look)),
+    appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: look.text, elevation: 0, scrolledUnderElevation: 0, systemOverlayStyle: systemBars(look)),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(backgroundColor: look.button, foregroundColor: look.onButton, shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel, padding: const EdgeInsets.symmetric(horizontal: 28)),
+      style: FilledButton.styleFrom(backgroundColor: look.button, foregroundColor: look.onButton, side: look.brightness == Brightness.dark ? const BorderSide(color: Color(0xFF8296A2)) : BorderSide.none, shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel, padding: const EdgeInsets.symmetric(horizontal: 28)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(foregroundColor: look.text, side: BorderSide(color: look.line), shape: _buttonShape, minimumSize: _buttonSize, textStyle: _buttonLabel),
@@ -217,7 +166,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 22, 4, 8),
-        child: Text(label.toUpperCase(), style: TextStyle(color: context.look.muted, fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w600)),
+        child: Text(label.toUpperCase(), style: TextStyle(color: context.look.onBackdrop, fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w600)),
       );
 }
 
@@ -236,7 +185,7 @@ class Notice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colour.withValues(alpha: .08),
+        color: Color.alphaBlend(colour.withValues(alpha: .08), look.surface),
         border: Border.all(color: colour.withValues(alpha: .35)),
         borderRadius: BorderRadius.circular(12),
       ),

@@ -19,21 +19,34 @@ function coreRequest(method, urlPath, { body, token, socket = coreSocketPath(), 
     const headers = {};
     if (payload !== undefined) headers['content-type'] = 'application/json';
     if (token) headers.authorization = `Bearer ${token}`;
-    const req = http.request({ socketPath: socket, method, path: urlPath, headers, timeout: timeoutMs }, (res) => {
+    const req = http.request({ socketPath: socket, method, path: urlPath, headers }, (res) => {
       let text = '';
+      res.once('error', fail);
+      res.once('close', () => { if (!res.complete) fail(new Error('core response interrupted')); });
       res.setEncoding('utf8');
       res.on('data', (chunk) => (text += chunk));
       res.on('end', () => {
-        if (!text) return resolve({ status: res.statusCode, data: null });
+        if (!text) return finish({ status: res.statusCode, data: null });
         try {
-          resolve({ status: res.statusCode, data: JSON.parse(text) });
+          finish({ status: res.statusCode, data: JSON.parse(text) });
         } catch {
-          resolve({ status: 0, error: 'unreadable answer' });
+          finish({ status: 0, error: 'unreadable answer' });
         }
       });
     });
-    req.on('timeout', () => req.destroy(new Error(`no answer within ${timeoutMs} ms`)));
-    req.on('error', (error) => resolve({ status: 0, error: error.code || error.message }));
+    const deadline = setTimeout(() => {
+      const error = new Error(`no answer within ${timeoutMs} ms`);
+      fail(error);
+      req.destroy(error);
+    }, timeoutMs);
+    function finish(result) {
+      clearTimeout(deadline);
+      resolve(result);
+    }
+    function fail(error) {
+      finish({ status: 0, error: error.code || error.message });
+    }
+    req.once('error', fail);
     req.end(payload);
   });
 }

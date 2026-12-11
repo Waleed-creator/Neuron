@@ -137,13 +137,20 @@ function coreStatus(db: DatabaseSync, version: string, startedAt: number) {
 // restore test (backup.ts).
 function systemInfo(db: DatabaseSync, backupDir: string, status: ReturnType<typeof coreStatus>) {
   const { dir, fallbackFrom } = backupDestination(db, backupDir);
-  const names = listBackups(dir);
+  let names: string[] = [];
+  let listingUnavailable = false;
+  try {
+    names = listBackups(dir);
+  } catch {
+    listingUnavailable = true;
+  }
   const lastTest = lastBackupTest(db);
   return {
     ...status,
     backups: {
       folder: dir,
       chosenFolderMissing: fallbackFrom ?? null,
+      ...(listingUnavailable && { listingUnavailable: true }),
       count: names.length,
       latestAt: names[0] ? new Date(backupTime(names[0])).toISOString() : null,
       // Backups are locked with the owner's recovery key once a key is saved (backup-key.ts).

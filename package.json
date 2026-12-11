@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.8.3",
+  "version": "1.8.8",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -69,6 +69,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@fastify/type-provider-typebox": "^6.3.0",
+    "@google/model-viewer": "^4.4.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

@@ -1,89 +1,109 @@
-import 'dart:ui' as ui;
+import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/look.dart';
+import '../src/slate_scaffold.dart';
 
-/// The screen while NEURON starts: the desktop's start-up look (NEURON's background, a faint
-/// grid, a soft glow, "Securing your session…") around NEURON's orb, drawn live by
-/// shaders/orb.frag. Android's own splash before it is only NEURON's background; here
-/// everything fades in, the orb already moving, and its aura grows out.
+/// The same pre-rendered avatar and eye highlights as the desktop loading screen.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.orb});
-
-  /// The compiled shaders/orb.frag; without it the screen shows no orb.
-  final ui.FragmentProgram? orb;
+  const SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker((elapsed) => _clock.value = elapsed);
-  final _clock = ValueNotifier(Duration.zero);
-  late final ui.FragmentShader? _shader = widget.orb?.fragmentShader();
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
+  late final _eyes = _pulse.drive(CurveTween(curve: Curves.easeInOut));
+
+  AssetImage? _background;
+  bool _ready = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // With the phone's animations turned off, the orb stands still.
-    final still = MediaQuery.of(context).disableAnimations;
-    if (still && _ticker.isActive) _ticker.stop();
-    if (!still && !_ticker.isActive) _ticker.start();
+    final background = SlateScaffold.background(context);
+    if (_background != background) {
+      _background = background;
+      _ready = false;
+      _prepare(background, context.look.brightness.name);
+    }
+    _syncEyes();
+  }
+
+  Future<void> _prepare(AssetImage background, String theme) async {
+    await Future.wait([
+      precacheImage(background, context),
+      precacheImage(AssetImage('assets/startup/$theme-avatar.webp'), context),
+      precacheImage(AssetImage('assets/startup/$theme-eyes.webp'), context),
+    ]);
+    if (!mounted || _background != background) return;
+    setState(() => _ready = true);
+    _syncEyes();
+  }
+
+  void _syncEyes() {
+    if (!_ready || MediaQuery.disableAnimationsOf(context)) {
+      _pulse.reset();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
-    _clock.dispose();
-    _shader?.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final shader = _shader;
-    final still = MediaQuery.of(context).disableAnimations;
-    // This screen may end above the navigation bar, which has NEURON's background too: centre
-    // on the whole display, so the orb sits in the middle of what the eye sees.
-    final display = View.of(context).display;
-    final middle = display.size.height / display.devicePixelRatio / 2;
     final look = context.look;
+    final theme = look.brightness.name;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars(look),
-      child: Scaffold(
-        backgroundColor: look.bg,
-        body: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 350),
-          builder: (context, shown, child) => Opacity(opacity: shown, child: child),
+      child: SlateScaffold(
+        body: AnimatedOpacity(
+          opacity: _ready ? 1 : 0,
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
           child: LayoutBuilder(
-            builder: (context, box) => Stack(
-              children: [
-                Positioned.fill(child: CustomPaint(painter: _Backdrop(middle, look))),
-                if (shader != null)
-                  Positioned(
-                    left: (box.maxWidth - _Orb.size) / 2,
-                    top: middle - _Orb.size / 2,
+            builder: (context, box) {
+              final middle = box.maxHeight / 2;
+              final size = math.min(266.0, math.min(box.maxWidth * .72, box.maxHeight * .62));
+              return Stack(
+                children: [
+                  Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _LoadingGrid(size, look.grid)))),
+                  Center(
                     child: SizedBox.square(
-                      dimension: _Orb.size,
-                      child: CustomPaint(painter: _Orb(shader, _clock, still: still, colours: look.orb)),
+                      dimension: size,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        clipBehavior: Clip.none,
+                        children: [
+                          Image.asset('assets/startup/$theme-avatar.webp', excludeFromSemantics: true),
+                          FadeTransition(
+                            opacity: _eyes,
+                            child: Image.asset('assets/startup/$theme-eyes.webp', excludeFromSemantics: true),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: middle + 153,
-                  child: Text(
-                    'SECURING YOUR SESSION…',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: look.muted, fontFamily: 'IBMPlexMono', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: middle + size / 2 + 16,
+                    child: Text(
+                      'SECURING YOUR SESSION…',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: look.onBackdrop, fontFamily: 'IBMPlexMono', fontSize: 12, letterSpacing: 1.68, fontWeight: FontWeight.w500),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -91,71 +111,55 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 }
 
-/// NEURON's background with the desktop's faint 44-px grid and a soft glow in the middle.
-class _Backdrop extends CustomPainter {
-  const _Backdrop(this.middle, this.look);
+class _LoadingGrid extends CustomPainter {
+  const _LoadingGrid(this.avatarSize, this.color);
 
-  /// How far down the middle of the display is.
-  final double middle;
-  final Look look;
+  final double avatarSize;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final centre = Offset(size.width / 2, middle);
-    canvas.drawRect(Offset.zero & size, Paint()..color = look.bg);
-    final grid = Paint()
-      ..color = look.grid
-      ..strokeWidth = 1;
-    const step = 44.0;
-    for (var x = centre.dx % step; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    if (avatarSize <= 0) return;
+    final center = size.center(Offset.zero);
+    final origin = center.translate(0, -avatarSize * .023);
+    final grid = Path();
+    Offset project(Offset point) {
+      final delta = point - origin;
+      final x = delta.dx / (avatarSize * .667);
+      final y = delta.dy / (avatarSize * .695);
+      final bend = math.max(0.0, 1 - x * x - y * y);
+      return point + delta * (.34 * bend * bend);
     }
-    for (var y = centre.dy % step; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+
+    void line(Offset start, Offset end) {
+      final segments = ((end - start).distance / 8).ceil();
+      grid.moveTo(start.dx, start.dy);
+      for (var i = 1; i <= segments; i++) {
+        final point = project(Offset.lerp(start, end, i / segments)!);
+        grid.lineTo(point.dx, point.dy);
+      }
     }
-    canvas.drawCircle(
-      centre,
-      260,
-      Paint()..shader = ui.Gradient.radial(centre, 260, [look.glow.withAlpha(0x29), look.glow.withAlpha(0x0D), look.glow.withAlpha(0)], const [0, .4, 1]),
-    );
+
+    const spacing = 44.0;
+    for (var x = center.dx % spacing; x < size.width; x += spacing) {
+      if ((x - origin.dx).abs() >= avatarSize * .667) {
+        grid.moveTo(x, 0);
+        grid.lineTo(x, size.height);
+      } else {
+        line(Offset(x, 0), Offset(x, size.height));
+      }
+    }
+    for (var y = center.dy % spacing; y < size.height; y += spacing) {
+      if ((y - origin.dy).abs() >= avatarSize * .695) {
+        grid.moveTo(0, y);
+        grid.lineTo(size.width, y);
+      } else {
+        line(Offset(0, y), Offset(size.width, y));
+      }
+    }
+    canvas.drawPath(grid, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = .725);
   }
 
   @override
-  bool shouldRepaint(_Backdrop oldDelegate) => oldDelegate.middle != middle || oldDelegate.look != look;
-}
-
-/// The orb, redrawn on every tick of [clock].
-class _Orb extends CustomPainter {
-  _Orb(this.shader, this.clock, {required this.still, required this.colours}) : super(repaint: clock);
-
-  /// Logical pixels; the sphere is 0.62 of half of it (93).
-  static const size = 300.0;
-
-  final ui.FragmentShader shader;
-  final ValueNotifier<Duration> clock;
-  final bool still;
-  final OrbColours colours;
-
-  @override
-  void paint(Canvas canvas, Size area) {
-    final seconds = still ? 0.0 : clock.value.inMicroseconds / 1e6;
-    // The aura grows out from the sphere's edge (0.62) over 0.9 s.
-    final reach = still ? 1.4 : 0.62 + 0.78 * Curves.easeOut.transform((seconds / .9).clamp(0.0, 1.0));
-    shader
-      ..setFloat(0, area.width)
-      ..setFloat(1, area.height)
-      ..setFloat(2, seconds)
-      ..setFloat(3, reach);
-    var i = 4;
-    for (final colour in colours.all) {
-      shader
-        ..setFloat(i++, colour.r)
-        ..setFloat(i++, colour.g)
-        ..setFloat(i++, colour.b);
-    }
-    canvas.drawRect(Offset.zero & area, Paint()..shader = shader);
-  }
-
-  @override
-  bool shouldRepaint(_Orb oldDelegate) => oldDelegate.still != still || oldDelegate.shader != shader || oldDelegate.colours != colours;
+  bool shouldRepaint(_LoadingGrid oldDelegate) => oldDelegate.avatarSize != avatarSize || oldDelegate.color != color;
 }

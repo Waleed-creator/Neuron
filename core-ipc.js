@@ -112,8 +112,12 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
       const token = readToken();
       if (!household.data.setUp || !token) return { core: 'up', setUp: household.data.setUp, user: null };
       const me = await coreRequest('GET', '/v1/auth/me', { token });
-      if (me.status === 401) forgetToken(); // expired or signed out elsewhere
-      return { core: 'up', setUp: true, user: me.status === 200 ? me.data.user : null };
+      if (me.status === 200 && me.data?.user) return { core: 'up', setUp: true, user: me.data.user };
+      if (me.status === 401 && me.data?.error === 'signed_out') {
+        forgetToken();
+        return { core: 'up', setUp: true, user: null };
+      }
+      return { core: 'down' }; // Keep the session so Try again can resume it.
     });
     ipcMain.handle('core:setup', (_event, input) => authCall('/v1/household/setup', pick(input, ['name', 'username', 'password'])));
     ipcMain.handle('core:login', (_event, input) => authCall('/v1/auth/login', pick(input, ['username', 'password'])));

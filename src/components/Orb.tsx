@@ -9,7 +9,8 @@ import phoneShader from '../../neuron/shaders/orb.frag?raw'
 
 const COLOURS=['deep','mid','light','white','rim','shine','smoke','wisp']
 // The time of the orb drawn last. A new orb goes on from it, so the start-up screen's orb and
-// the home's, which come in as it goes (App.tsx), are one picture while both are on screen.
+// the logo of the screen that comes in as it goes (App.tsx) are one picture while both are on
+// screen.
 let latest={clock:0,at:0}
 // The orb's own clock only runs while it moves. The GPU's 32-bit floats grow coarse with big
 // times (at a million seconds the motion stutters), so past this it starts again from 0 the

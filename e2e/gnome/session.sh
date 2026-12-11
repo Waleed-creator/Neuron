@@ -53,21 +53,32 @@ live=$(js "$LIVE")
 check "$(echo "$live" | grep -q '"visible":true' && echo "$live" | grep -q '"placed":true' && echo true)" \
   "Activities shows NEURON live, placed where its window is ($live)"
 check "$(echo "$live" | grep -qE '"radius":[1-9]' && echo true)" 'its corners are rounded like GNOME rounds the wallpaper'
-shot activities-1; sleep 1; shot activities-2
+# Change the actual Electron surface while the wallpaper file stays fixed. Welcome
+# is otherwise static, so two identical frames do not say whether the clone is live.
+shot activities-1
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 if /usr/bin/python3 -I -c 'import PIL' 2>/dev/null; then
-  moved=$(/usr/bin/python3 -I - "$WORK/shots/activities-1.png" "$WORK/shots/activities-2.png" <<'EOF'
+  dark_workspace() {
+    shot activities-2
+    /usr/bin/python3 -I - "$WORK/shots/activities-1.png" "$WORK/shots/activities-2.png" <<'EOF'
 import sys
-from PIL import Image, ImageChops
-a, b = (Image.open(p).convert('L') for p in sys.argv[1:3])
-print(sum(1 for v in ImageChops.difference(a, b).get_flattened_data() if v > 24))
+from PIL import Image, ImageStat
+def workspace_lightness(path):
+    with Image.open(path) as image:
+        w, h = image.size
+        area = (w * .35, h * .38, w * .65, h * .65)
+        return ImageStat.Stat(image.convert('L').crop(area)).mean[0]
+sys.exit(0 if workspace_lightness(sys.argv[1]) - workspace_lightness(sys.argv[2]) > 30 else 1)
 EOF
-)
-  check "$([ "${moved:-0}" -gt 200 ] && echo true)" "the view is live: $moved pixels changed in 1 s"
+  }
+  check "$(wait_for dark_workspace && echo true)" 'the live workspace shows the changed Electron surface'
 else
   echo "SKIP  the view is live (python3-pil is not installed)"
 fi
-js 'Main.overview.hide()' >/dev/null; sleep 2
+gsettings set org.gnome.desktop.interface color-scheme default
+sleep .5
 check "$([ "$(wallpaper_time)" = "$picture" ] && echo true)" 'no picture is taken while Activities is open'
+js 'Main.overview.hide()' >/dev/null; sleep 2
 check "$([ "$(visibility)" = visible ] && echo true)" 'back on the desktop NEURON is told it is visible'
 
 js 'Main.overview.showApps()' >/dev/null; sleep 2; shot show-apps
@@ -85,7 +96,7 @@ check "$([ -f "$start" ] && [ "$(stat -c %s "$start")" -lt 2000 ] && ! ls "$WORK
 # The lock screen shows NEURON's picture of itself (the wallpaper file). GNOME's picture cache
 # must let go of it when NEURON takes a new one, or the next lock would still show the old look.
 shown="$WORK/data/neuron/desktop-background.jpg"
-wait_for '[ -f "$shown" ]'
+check "$(wait_for 'cmp -s "$shown" "$start"' && echo true)" 'Welcome uses a plain wallpaper without capturing the account screen'
 js "(() => { const c = imports.gi.St.TextureCache.get_default(), f = imports.gi.Gio.File.new_for_path('$shown'); c.load_file_to_cairo_surface(f, 1, 1); global._neuronPictureChanged = false; global._neuronPictureId = c.connect('texture-file-changed', (_c, g) => { if (g.equal(f)) global._neuronPictureChanged = true; }); return 1; })()" >/dev/null
 # The computer turns dark (System follows it): the start-up picture turns plain dark at once.
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark

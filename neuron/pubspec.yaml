@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.2+5
+version: 1.8.8+9
 
 environment:
   sdk: ^3.14.0
@@ -63,9 +63,12 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # NEURON's start-up orb (lib/screens/splash_screen.dart).
-  shaders:
-    - shaders/orb.frag
+  assets:
+    - assets/slate/
+    - assets/startup/dark-avatar.webp
+    - assets/startup/dark-eyes.webp
+    - assets/startup/light-avatar.webp
+    - assets/startup/light-eyes.webp
 
   # The desktop's fonts (fonts/README.md): text, titles, and the start-up screen's line.
   fonts:

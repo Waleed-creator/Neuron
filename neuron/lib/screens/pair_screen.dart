@@ -4,14 +4,16 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../src/device_key.dart';
 import '../src/hub.dart';
 import '../src/look.dart';
+import '../src/slate_scaffold.dart';
 import '../src/pairing_link.dart';
 import '../src/session.dart';
 
 /// First screen of an unpaired phone: the camera reads the pairing QR from the desktop.
 class PairScreen extends StatefulWidget {
-  const PairScreen({super.key, required this.deviceKey, required this.onPaired, this.notice});
+  const PairScreen({super.key, required this.deviceKey, required this.onPaired, this.notice, this.cameraEnabled = true});
 
   final DeviceKey deviceKey;
+  final bool cameraEnabled;
   final Future<void> Function(Paired paired, String status) onPaired;
 
   /// Why the phone is here again (it was removed, for example).
@@ -75,7 +77,7 @@ class _PairScreenState extends State<PairScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SlateScaffold(
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
@@ -83,14 +85,14 @@ class _PairScreenState extends State<PairScreen> {
               Text('Pair with NEURON', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: context.look.text)),
               const SizedBox(height: 8),
               Text('On the computer, open NEURON, then Devices, then Show a pairing code. Point the camera at the code.',
-                  style: TextStyle(color: context.look.muted, fontSize: 15, height: 1.5)),
+                  style: TextStyle(color: context.look.onBackdrop, fontSize: 15, height: 1.5)),
               const SizedBox(height: 20),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: DecoratedBox(
-                    decoration: BoxDecoration(border: Border.all(color: context.look.line)),
-                    child: MobileScanner(
+                    decoration: BoxDecoration(color: context.look.surface, border: Border.all(color: context.look.line)),
+                    child: !widget.cameraEnabled ? const SizedBox.expand() : MobileScanner(
                       controller: _scanner,
                       onDetect: _found,
                       errorBuilder: (context, error) => Center(

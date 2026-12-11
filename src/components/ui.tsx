@@ -1,6 +1,6 @@
 import {useState,ReactNode} from 'react'
 import {motion,AnimatePresence,HTMLMotionProps,Variants} from 'framer-motion'
-import Orb from './Orb'
+import appIcon from '../../assets/icon.png'
 import {themeColour} from '../lib/theme'
 
 export const ease=[.2,.8,.2,1] as const
@@ -28,11 +28,8 @@ const P:Record<string,string>={
 export const Icon=({n,s=20}:{n:string;s?:number})=>(
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]}/></svg>)
 
-/* ───────── NEURON's orb as a screen's logo ───────── */
-// The sphere fills the box the logo takes; its aura spills over it without moving anything.
-export const OrbLogo=({size}:{size:number})=>(
-  <div className="orblogo" style={{width:size,height:size}}><Orb size={Math.round(size/.62)}/></div>)
-
+export const AppLogo=({size}:{size:number})=>(
+  <img className="app-logo" src={appIcon} width={size} height={size} alt="NEURON"/>)
 
 /* ───────── Glass card ───────── */
 export function Glass({children,className='',...p}:Omit<HTMLMotionProps<'div'>,'children'>&{children:ReactNode}){
@@ -43,7 +40,6 @@ type BP=Omit<HTMLMotionProps<'button'>,'children'>&{children:ReactNode;v?:'p'|'g
 export function Btn({children,v='p',loading,full,className='',...p}:BP){
   return(
   <motion.button {...p} className={`btn ${v} ${full?'full':''} ${className}`} whileHover={{scale:1.03}} whileTap={{scale:.96}} disabled={loading||p.disabled}>
-    <span className="sheen"/>
     <AnimatePresence mode="wait" initial={false}>
       {loading?<motion.i key="s" className="spinner" initial={{opacity:0,scale:.4}} animate={{opacity:1,scale:1}} exit={{opacity:0}}/>:<motion.span key="t" className="bt" initial={{opacity:0,y:6}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-6}}>{children}</motion.span>}
     </AnimatePresence>
@@ -85,7 +81,7 @@ export function Check({on,set,children,error}:{on:boolean;set:(b:boolean)=>void;
 export function AuthLayout({children}:{children:ReactNode}){
   return(<Screen>
     <div className="auth">
-      <OrbLogo size={64}/>
+      <AppLogo size={64}/>
       {children}
     </div>
   </Screen>)}

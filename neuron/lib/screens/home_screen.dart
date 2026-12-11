@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
 import '../src/look.dart';
+import '../src/slate_scaffold.dart';
 import '../src/session.dart';
 import '../src/store.dart';
 import 'devices_screen.dart';
@@ -32,6 +33,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _problem;
   Timer? _timer;
   Timer? _retry;
+  Paired? _pairingToSave;
   Future<void>? _refreshing; // one refresh at a time: the timer, a retry and a pull can meet
   // Refreshes in a row that missed the Hub. It starts at 1, so before the first answer a miss
   // shows at once; after an answer, one miss is retried quietly (common on a weak mobile network).
@@ -43,11 +45,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.store.snapshot().then((s) {
-      if (mounted && _snapshot == null) setState(() => _snapshot = s);
-    });
-    _refresh().whenComplete(() => widget.onReady?.call());
+    _readCachedSnapshot();
+    _refresh().whenComplete(() { if (mounted) widget.onReady?.call(); });
     _timer = Timer.periodic(_every, (_) => _refresh());
+  }
+
+  Future<void> _readCachedSnapshot() async {
+    try {
+      final cached = await widget.store.snapshot();
+      if (mounted && _snapshot == null) setState(() => _snapshot = cached);
+    } on Exception {
+      // The Hub refresh works independently of the optional local copy.
+    }
   }
 
   @override
@@ -69,8 +78,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       await work();
     } on Unpaired catch (e) {
-      widget.onUnpaired(e.message);
+      if (mounted) widget.onUnpaired(e.message);
     } on HubUnreachable {
+      if (!mounted) return;
       if (quiet && ++_misses < 2) {
         _retry?.cancel();
         _retry = Timer(const Duration(seconds: 5), _refresh);
@@ -78,37 +88,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         setState(() => _offline = true);
       }
     } on HubError catch (e) {
+      if (!mounted) return;
       if (e.code == 'pending') return widget.onPending();
       if (mounted) setState(() => _problem = e.message);
     }
   }
 
   Future<void> _refresh() => _refreshing ??= _guard(() async {
-        final system = await _session.call('GET', '/v1/system');
-        final learned = _session.learnAddresses((system as Map)['addresses']);
-        if (learned != null) await widget.store.savePaired(learned);
+        final session = _session;
+        final store = widget.store;
+        final system = await session.call('GET', '/v1/system');
+        if (!mounted) return;
+        _pairingToSave = session.learnAddresses((system as Map)['addresses']) ?? _pairingToSave;
         List? activity; // only the owner and admins may see it
         try {
-          activity = (await _session.call('GET', '/v1/activity') as Map)['entries'] as List;
+          activity = (await session.call('GET', '/v1/activity') as Map)['entries'] as List;
         } on HubError catch (e) {
           if (e.status != 403) rethrow;
         }
-        final approvals = (await _session.call('GET', '/v1/approvals') as Map)['devices'] as List;
+        final approvals = (await session.call('GET', '/v1/approvals') as Map)['devices'] as List;
         final snapshot = <String, dynamic>{
           'system': system,
           'activity': activity,
           'approvals': approvals,
           'at': DateTime.now().toUtc().toIso8601String(),
-          'via': _session.hub.reachedAt,
+          'via': session.hub.reachedAt,
         };
-        await widget.store.saveSnapshot(snapshot);
+        if (!mounted) return;
         _misses = 0;
-        if (mounted) {
-          setState(() {
-            _snapshot = snapshot;
-            _offline = false;
-            _problem = null;
-          });
+        setState(() {
+          _snapshot = snapshot;
+          _offline = false;
+          _problem = null;
+        });
+        try {
+          final pairing = _pairingToSave;
+          if (pairing != null) {
+            await store.savePaired(pairing);
+            _pairingToSave = null;
+          }
+          if (mounted) await store.saveSnapshot(snapshot);
+        } on Exception {
+          if (mounted) setState(() => _problem = 'Showing live Hub data. This phone couldn’t save the offline copy.');
         }
       }, quiet: true).whenComplete(() => _refreshing = null);
 
@@ -126,11 +147,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final activity = snapshot?['activity'] as List?;
     final approvals = _offline ? const [] : (snapshot?['approvals'] as List? ?? const []);
     final via = snapshot?['via'] as String?;
-    return Scaffold(
+    return SlateScaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('NEURON', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1)),
-          Text(_session.paired.hubName, style: TextStyle(fontSize: 13, color: context.look.muted)),
+          Text(_session.paired.hubName, style: TextStyle(fontSize: 13, color: context.look.onBackdrop)),
         ]),
         actions: [
           IconButton(
@@ -214,8 +235,8 @@ class _HubCard extends StatelessWidget {
         child: Column(children: [
           row('Version', '${system['version']}'),
           row('Running for', duration(system['uptimeSeconds'] as int)),
-          row('Last backup', latest == null ? 'None yet' : dayTime(latest)),
-          row('Backups kept', '${backups['count']}'),
+          row('Last backup', backups['listingUnavailable'] == true ? 'Unavailable' : latest == null ? 'None yet' : dayTime(latest)),
+          row('Backups kept', backups['listingUnavailable'] == true ? 'Unavailable' : '${backups['count']}'),
           if (missing != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),

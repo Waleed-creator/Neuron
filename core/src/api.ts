@@ -59,6 +59,7 @@ const system = {
   ...status,
   backups: Type.Object({
     folder: Type.String(),
+    listingUnavailable: Type.Optional(Type.Boolean()),
     chosenFolderMissing: nullable(Type.String()),
     count: Type.Integer(),
     latestAt: nullable(Type.String()),

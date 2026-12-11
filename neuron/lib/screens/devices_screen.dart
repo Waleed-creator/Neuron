@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
 import '../src/look.dart';
+import '../src/slate_scaffold.dart';
 import '../src/session.dart';
 
 /// The user's phones: remove another one (lost, sold), or unpair this one.
@@ -27,6 +28,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   Future<void> _guard(Future<void> Function() work) async {
+    if (!mounted || _working) return;
     setState(() => _working = true);
     try {
       await work();
@@ -42,12 +44,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  Future<void> _load() => _guard(() async {
-        final devices = (await widget.session.call('GET', '/v1/devices') as Map)['devices'] as List;
-        if (mounted) setState(() => _devices = devices);
-      });
+  Future<void> _load() => _guard(_fetchDevices);
+
+  Future<void> _fetchDevices() async {
+    final devices = (await widget.session.call('GET', '/v1/devices') as Map)['devices'] as List;
+    if (mounted) setState(() => _devices = devices);
+  }
 
   void _leave(String message) {
+    if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     widget.onUnpaired(message);
   }
@@ -70,7 +75,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
     if (!await _confirm('Remove ${device['name']}?', 'It stops working with NEURON at once. To use it again, pair it again from the computer.', 'Remove')) return;
     await _guard(() async {
       await widget.session.call('DELETE', '/v1/devices/${device['id']}');
-      await _load();
+      if (!mounted) return;
+      setState(() => _devices = _devices?.where((d) => d['id'] != device['id']).toList());
+      await _fetchDevices();
     });
   }
 
@@ -83,7 +90,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SlateScaffold(
         appBar: AppBar(title: const Text('Devices')),
         body: RefreshIndicator(
           onRefresh: _load,
@@ -115,7 +122,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               onPressed: _working ? null : _unpairThis,
               icon: const Icon(Icons.link_off),
               label: const Text('Unpair this phone'),
-              style: OutlinedButton.styleFrom(foregroundColor: context.look.bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(50)),
+              style: OutlinedButton.styleFrom(backgroundColor: context.look.surface, foregroundColor: context.look.bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(50)),
             ),
           ]),
         ),

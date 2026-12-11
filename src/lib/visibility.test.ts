@@ -45,16 +45,14 @@ describe('visibility',()=>{
     expect(callback.mock.calls[0][0]).toBe(shownAt+40)
   })
 
-  it('runs script animation at most about 30 frames a second',()=>{
+  it('delivers the next visible frame at the display cadence',()=>{
     const callback=vi.fn()
     window.requestAnimationFrame(callback)
     browser.frame(40)
     expect(callback).toHaveBeenCalledTimes(1)
 
     window.requestAnimationFrame(callback)
-    browser.frame(16) // a 60 Hz display frame: too soon
-    expect(callback).toHaveBeenCalledTimes(1)
-    browser.frame(17) // 33 ms since the last one: due
+    browser.frame(16)
     expect(callback).toHaveBeenCalledTimes(2)
   })
 })

@@ -22,11 +22,6 @@ declare global {
   }
 }
 
-// Script-driven animation (framer-motion, the background canvas) runs at ~30 frames a
-// second instead of 60: it still looks smooth for NEURON's slow effects, and the page
-// draws about half as many frames. Animations are time-based, so their speed is unchanged.
-const MIN_FRAME_MS = 1000 / 30 - 1 // small allowance for display timing jitter
-
 const realRequest = window.requestAnimationFrame.bind(window)
 
 // The page's clock stays the browser's. framer-motion runs opacity and transforms as Web
@@ -34,13 +29,11 @@ const realRequest = window.requestAnimationFrame.bind(window)
 // that stopped while NEURON was hidden made them start in the past and skip to their end
 // (the command ring's nodes popped in at once instead of coming out of the core). While
 // NEURON is hidden nothing runs: frame callbacks wait and CSS and Web Animations are paused,
-// so they go on where they stopped. A script loop sees one long frame when it resumes; the
-// background's packets cap it (SolarBackground.tsx).
+// so they go on where they stopped.
 let paused = false
 let nextId = 1
 const pending = new Map<number, FrameRequestCallback>()
 let tickScheduled = false
-let lastFrame = -Infinity
 let pausedAnimations: Animation[] = []
 
 function scheduleTick() {
@@ -52,11 +45,6 @@ function scheduleTick() {
 function tick(time: number) {
   tickScheduled = false
   if (paused) return
-  if (time - lastFrame < MIN_FRAME_MS) {
-    scheduleTick()
-    return
-  }
-  lastFrame = time
   const callbacks = [...pending.values()]
   pending.clear()
   for (const callback of callbacks) {

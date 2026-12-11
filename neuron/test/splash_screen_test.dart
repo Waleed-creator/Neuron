@@ -1,58 +1,39 @@
-import 'dart:ui' as ui;
-
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:neuron/screens/splash_screen.dart';
 import 'package:neuron/src/look.dart';
 
 void main() {
-  testWidgets('the start-up screen says what it is doing, with or without the orb', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
-    expect(find.text('SECURING YOUR SESSION…'), findsOneWidget);
+  for (final look in [darkLook, lightLook]) {
+    testWidgets('the loading avatar pulses both eyes on the ${look.brightness.name} background', (tester) async {
+      await tester.pumpWidget(MaterialApp(theme: neuronTheme(look), home: const SizedBox()));
+      final context = tester.element(find.byType(SizedBox).first);
+      await tester.runAsync(() => Future.wait([
+        for (final name in ['slate/${look.brightness.name}-landscape', 'startup/${look.brightness.name}-avatar', 'startup/${look.brightness.name}-eyes'])
+          precacheImage(AssetImage('assets/$name.webp'), context),
+      ]));
+      await tester.pumpWidget(MaterialApp(theme: neuronTheme(look), home: const SplashScreen()));
+      await tester.pump();
+      expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).image?.image == AssetImage('assets/slate/${look.brightness.name}-landscape.webp')), findsWidgets);
+      expect(find.text('SECURING YOUR SESSION…'), findsOneWidget);
+      final avatar = find.image(AssetImage('assets/startup/${look.brightness.name}-avatar.webp'));
+      final eyes = find.image(AssetImage('assets/startup/${look.brightness.name}-eyes.webp'));
+      expect(tester.getRect(eyes), tester.getRect(avatar));
+      final animation = tester.widget<FadeTransition>(find.ancestor(of: eyes, matching: find.byType(FadeTransition)).first).opacity;
+      expect(animation.value, 0);
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(animation.value, closeTo(1, .001));
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(animation.value, closeTo(0, .001));
+    });
+  }
 
-    final orb = await tester.runAsync(() => ui.FragmentProgram.fromAsset('shaders/orb.frag'));
-    await tester.pumpWidget(MaterialApp(home: SplashScreen(key: UniqueKey(), orb: orb)));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('SECURING YOUR SESSION…'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('with animations off the orb stands still', (tester) async {
+  testWidgets('reduced motion displays the resting avatar', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final orb = await tester.runAsync(() => ui.FragmentProgram.fromAsset('shaders/orb.frag'));
-    await tester.pumpWidget(MaterialApp(home: SplashScreen(orb: orb)));
-    await tester.pumpAndSettle(); // the fade-in ends; a moving orb would never settle
+    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
+    await tester.pumpAndSettle();
+    expect(find.image(const AssetImage('assets/startup/dark-avatar.webp')), findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
-  });
-
-  testWidgets('the orb is cyan in both looks, on each look\'s background', (tester) async {
-    final orb = await tester.runAsync(() => ui.FragmentProgram.fromAsset('shaders/orb.frag'));
-    // The average red, green and blue in the middle of the sphere.
-    Future<List<double>> middle(Look look) async {
-      final key = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(theme: neuronTheme(look), home: SplashScreen(key: UniqueKey(), orb: orb))));
-      await tester.pump(const Duration(seconds: 1));
-      final sphere = tester.getCenter(find.byWidgetPredicate((w) => w is SizedBox && w.width == 300 && w.height == 300));
-      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
-      final pixels = (await tester.runAsync(() async => (await boundary.toImage()).toByteData()))!;
-      final width = boundary.size.width.round(), sum = [0.0, 0.0, 0.0];
-      for (var y = sphere.dy.round() - 10; y < sphere.dy.round() + 10; y++) {
-        for (var x = sphere.dx.round() - 10; x < sphere.dx.round() + 10; x++) {
-          for (var c = 0; c < 3; c++) {
-            sum[c] += pixels.getUint8((y * width + x) * 4 + c) / 400;
-          }
-        }
-      }
-      return sum;
-    }
-
-    final dark = await middle(darkLook);
-    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, darkLook.bg);
-    final light = await middle(lightLook);
-    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, lightLook.bg);
-    expect(dark[2], greaterThan(dark[0] + 30), reason: 'Dark: blue over red $dark');
-    expect(light[2], greaterThan(light[0] + 30), reason: 'Light: blue over red $light');
   });
 }

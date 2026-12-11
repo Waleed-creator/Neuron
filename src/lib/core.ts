@@ -17,7 +17,7 @@ export interface BackupTest{at:string;file:string;ok:boolean;locked:boolean;seco
 // locked: backups are locked with the owner's recovery key (from the first saved new key on).
 // lastFailure: the last backup that failed, until one works. testDue: no test in 30 days.
 export interface SystemStatus{version:string;schemaVersion:number;uptimeSeconds:number
-  backups:{folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null;locked:boolean
+  backups:{listingUnavailable?:boolean;folder:string;chosenFolderMissing:string|null;count:number;latestAt:string|null;locked:boolean
     lastFailure:{at:string;message:string}|null;lastTest:BackupTest|null;testDue:boolean}}
 export interface ActivityEntry{id:number;at:string;actor:string;action:string;detail:string|null}
 // lastUsedAt is known to within a day.

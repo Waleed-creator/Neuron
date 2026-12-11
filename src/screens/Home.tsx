@@ -1,30 +1,21 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {AnimatePresence,motion} from 'framer-motion'
 import {Icon,ease} from '../components/ui'
-import Orb from '../components/Orb'
+import HomeGrid from '../components/HomeGrid'
+import DesktopAvatar from '../components/DesktopAvatar'
 import {User} from '../lib/core'
 import {HomeActions,Module,MODULES} from '../home/modules'
 import Palette from '../home/Palette'
 
-// NEURON's home: NEURON's orb in the middle of the desktop. Clicking it
+// NEURON's home: NEURON's avatar in the middle of the desktop. Clicking it
 // (or Space / Enter) opens the command ring; a node opens its panel over the home.
 // Ctrl+K finds any node by typing.
 
-const RING_RADIUS=230
-// The hint under the core shows until the ring has been opened once.
-const HINT_SEEN='neuron.home.ringOpened'
-const nodeAt=(i:number,n:number)=>{const a=(-90+i*360/n)*Math.PI/180;return{x:Math.cos(a)*RING_RADIUS,y:Math.sin(a)*RING_RADIUS}}
-// Nodes come out of the edge of the orb's aura, not its centre, so they never pass over the
-// sphere. The spokes start there too.
-const RIM=150/RING_RADIUS
-
-// The orb stops when NEURON is idle or covered (components/Orb.tsx).
-// toggle(byKeyboard): a click from Space or Enter has detail 0, a mouse click 1 or more.
-function HoloCore({open,toggle}:{open:boolean;toggle:(byKeyboard:boolean)=>void}){
-  return(<button className={'holo'+(open?' open':'')} onClick={e=>toggle(e.detail===0)} aria-haspopup="menu" aria-expanded={open}
-    aria-label={open?'Close the NEURON menu':'Open the NEURON menu'}>
-    <Orb size={320}/>
-  </button>)}
+// The SVG and the buttons share percentage coordinates in the responsive ring.
+function nodeAt(index:number,count:number,radius:number){
+  const angle=(-90+index*360/count)*Math.PI/180
+  return {x:50+radius*Math.cos(angle),y:50+radius*Math.sin(angle)}
+}
 
 // Opened from the keyboard, the first node gets the keyboard. Opened with the mouse, no node
 // is lit: the ring itself has the keyboard, and an arrow key moves onto a node.
@@ -46,15 +37,15 @@ function CommandRing({modules,byKeyboard,choose,close}:{modules:Module[];byKeybo
     else if(e.key==='Escape'){e.preventDefault();close()}
   }
   return(<div className="ring" role="menu" aria-label="NEURON" tabIndex={-1} ref={ringRef} onKeyDown={ringKey}>
-    <svg className="spokes" viewBox="-280 -280 560 560" aria-hidden>
-      {modules.map((m,i)=>{const p=nodeAt(i,modules.length),g=(RING_RADIUS-46)/RING_RADIUS
-        return <motion.line key={m.id} x1={p.x*RIM} y1={p.y*RIM} x2={p.x*g} y2={p.y*g}
+    <svg className="spokes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+      {modules.map((m,i)=>{const start=nodeAt(i,n,39),end=nodeAt(i,n,46)
+        return <motion.line key={m.id} x1={start.x} y1={start.y} x2={end.x} y2={end.y} vectorEffect="non-scaling-stroke"
           initial={{pathLength:0,opacity:0}} animate={{pathLength:1,opacity:1}} exit={{opacity:0,transition:{duration:.12}}} transition={{duration:.3,delay:i*.03}}/>})}
     </svg>
-    {modules.map((m,i)=>{const p=nodeAt(i,modules.length)
+    {modules.map((m,i)=>{const start=nodeAt(i,n,39),end=nodeAt(i,n,50)
       return <motion.button key={m.id} ref={el=>{refs.current[i]=el}} role="menuitem" className="node"
-        initial={{x:p.x*RIM,y:p.y*RIM,opacity:0,scale:.8}} animate={{x:p.x,y:p.y,opacity:1,scale:1}}
-        exit={{x:p.x*RIM,y:p.y*RIM,opacity:0,scale:.8,transition:{duration:.18}}} transition={{duration:.32,delay:i*.03,ease}}
+        initial={{left:start.x+'%',top:start.y+'%',opacity:0,scale:.8}} animate={{left:end.x+'%',top:end.y+'%',opacity:1,scale:1}}
+        exit={{left:start.x+'%',top:start.y+'%',opacity:0,scale:.8,transition:{duration:.18}}} transition={{duration:.32,delay:i*.03,ease}}
         onClick={()=>choose(m)} onKeyDown={e=>move(e,i)}>
         <span className="ni"><Icon n={m.icon} s={22}/></span><span className="nl">{m.label}</span>
       </motion.button>})}
@@ -72,14 +63,13 @@ function Panel({module,user,actions,close}:{module:Module;user:User;actions:Home
     <div className="pbody">{module.panel?.({user,actions})}</div>
   </motion.aside>)}
 
-export default function Home({user,actions}:{user:User;actions:HomeActions}){
+export default function Home({user,actions,visible}:{user:User;actions:HomeActions;visible:boolean}){
   const [ring,setRing]=useState(false),[active,setActive]=useState<Module|null>(null)
-  const [hint,setHint]=useState(()=>!localStorage.getItem(HINT_SEEN))
   const [palette,setPalette]=useState(false)
   const coreRef=useRef<HTMLDivElement>(null)
   const focusCore=()=>coreRef.current?.querySelector<HTMLButtonElement>('.holo')?.focus()
   // Space works at once: the core has the keyboard when the home appears.
-  useEffect(()=>{focusCore()},[])
+  useEffect(()=>{if(visible)focusCore()},[visible])
   // Esc in the palette gives the keyboard back to where it was.
   const back=useRef<HTMLElement|null>(null),paletteOpen=useRef(false)
   // eslint-disable-next-line react-hooks/refs -- the latest value, for the key listener set up once below
@@ -87,27 +77,29 @@ export default function Home({user,actions}:{user:User;actions:HomeActions}){
   const openPalette=()=>{if(paletteOpen.current)return;back.current=document.activeElement as HTMLElement|null;setPalette(true)}
   const closePalette=()=>{setPalette(false);if(back.current?.isConnected)back.current.focus();else focusCore()}
   useEffect(()=>{
+    if(!visible)return
     const onKey=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}}
     addEventListener('keydown',onKey)
     return()=>removeEventListener('keydown',onKey)
-  },[])
+  },[visible])
   // Whether the ring was opened from the keyboard (see CommandRing).
   const [ringByKeyboard,setRingByKeyboard]=useState(false)
-  const openRing=(byKeyboard:boolean)=>{setActive(null);setRingByKeyboard(byKeyboard);setRing(true);if(hint){localStorage.setItem(HINT_SEEN,'1');setHint(false)}}
+  const openRing=(byKeyboard:boolean)=>{setActive(null);setRingByKeyboard(byKeyboard);setRing(true)}
   const closeRing=()=>{setRing(false);focusCore()}
   const choose=(m:Module)=>{setRing(false);if(m.run)m.run(actions);else setActive(m)}
   const closePanel=(byKeyboard:boolean)=>{setActive(null);setRingByKeyboard(byKeyboard);setRing(true)}
   // NEURON's wallpaper picture waits until nothing is open over the core (main.js).
-  const clear=!ring&&!active&&!palette
-  useEffect(()=>{window.neuron?.homeClear(clear)},[clear])
+  const clear=visible&&!ring&&!active&&!palette
+  useLayoutEffect(()=>{window.neuron?.homeClear(clear)},[clear])
+  useLayoutEffect(()=>()=>window.neuron?.homeClear(false),[])
   return(<main className="home">
+    <HomeGrid stage={coreRef}/>
     {/* A click on the empty home closes the ring. */}
     <div className="backdrop" onClick={()=>ring&&closeRing()}/>
     <div className="stage" ref={coreRef}>
-      <HoloCore open={ring} toggle={byKeyboard=>ring?closeRing():openRing(byKeyboard)}/>
+      <DesktopAvatar visible={visible} open={ring} toggle={byKeyboard=>ring?closeRing():openRing(byKeyboard)}/>
       <AnimatePresence>{ring&&<CommandRing key="ring" modules={MODULES} byKeyboard={ringByKeyboard} choose={choose} close={closeRing}/>}</AnimatePresence>
     </div>
-    {hint&&!ring&&<p className="hint">Click the core or press Space</p>}
     <AnimatePresence>{active&&<Panel key={active.id} module={active} user={user} actions={actions} close={closePanel}/>}</AnimatePresence>
     <AnimatePresence>{palette&&<Palette key="palette" modules={MODULES} close={closePalette} choose={m=>{setPalette(false);choose(m)}}/>}</AnimatePresence>
   </main>)}

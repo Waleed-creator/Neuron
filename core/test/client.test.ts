@@ -1,4 +1,5 @@
 import net from 'node:net';
+import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { coreHealth, coreSocketPath } from '../../core-client.js';
 import { socketPath } from '../src/config';
@@ -25,6 +26,19 @@ describe.skipIf(process.platform === 'win32')('core client', () => {
 
   it('reports a core that is not running, without throwing', async () => {
     expect(await coreHealth({ socket: tempSocket() })).toEqual({ ok: false, error: 'ENOENT' });
+  });
+
+  it('settles when the core stops halfway through a reply', async () => {
+    const socket = tempSocket();
+    const server = http.createServer((_req, res) => {
+      res.write('{"status":', () => res.destroy());
+    }).listen(socket);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      expect((await coreHealth({ socket })).ok).toBe(false);
+    } finally {
+      server.close();
+    }
   });
 
   it('gives up on a core that accepts but never answers', async () => {

@@ -48,8 +48,12 @@ const backupName = (at: Date, locked: boolean) => `neuron-${at.toISOString().sli
 
 // Backup file names, newest first.
 export function listBackups(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((name) => NAME.test(name)).sort().reverse();
+  try {
+    return fs.readdirSync(dir).filter((name) => NAME.test(name)).sort().reverse();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
 // When a backup was made, from its name (a name listBackups returned).
@@ -154,10 +158,10 @@ export function backupFailure(db: DatabaseSync): { at: string; message: string }
 // Makes a backup when one is due. A failure stays in view (backupFailure) until a backup
 // works again, with one entry in the audit log rather than one each hour it is retried.
 export async function backUpIfDue(db: DatabaseSync, localDir: string, log: BackupLog, tlsDir?: string): Promise<void> {
-  const { dir, fallbackFrom } = backupDestination(db, localDir);
-  if (!backupDue(dir)) return;
-  if (fallbackFrom) log.warn({ chosen: fallbackFrom, used: dir }, 'backup folder not available (disk not mounted?), backing up locally');
   try {
+    const { dir, fallbackFrom } = backupDestination(db, localDir);
+    if (!backupDue(dir)) return;
+    if (fallbackFrom) log.warn({ chosen: fallbackFrom, used: dir }, 'backup folder not available (disk not mounted?), backing up locally');
     const file = await createBackup(db, dir, new Date(), tlsDir);
     deleteSetting(db, BACKUP_FAILED);
     log.info({ file }, 'backup created');

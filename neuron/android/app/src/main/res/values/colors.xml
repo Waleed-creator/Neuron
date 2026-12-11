@@ -3,7 +3,7 @@
     <color name="ic_launcher_background">#000000</color>
     <!-- NEURON's background behind the start-up orb, the desktop's bg colour: Light here, Dark
          when the phone's dark mode is on (values-night). -->
-    <color name="splash_background">#E6EBF1</color>
+    <color name="splash_background">#B9C5CA</color>
     <!-- Status and navigation bar icons that show on it: dark on Light (values-night: light). -->
     <bool name="light_system_bars">true</bool>
 </resources>

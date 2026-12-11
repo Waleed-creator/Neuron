@@ -78,15 +78,15 @@ describe('every backup is checked before it counts', () => {
 
   it('keeps a failed backup in view until one works, with one entry in the activity log', async () => {
     const { dir, db, tls } = hub();
-    // A file where the backup folder's parent should be: every backup fails.
+    // Directory enumeration fails before copying can begin.
     const blocker = path.join(dir, 'blocker');
     fs.writeFileSync(blocker, '');
-    const blocked = path.join(blocker, 'backups');
+    const blocked = blocker;
     const app = buildServer({ version: '9.9.9', db, backupDir: blocked, tlsDir: tls });
     const token = createSession(db, 1);
     const system = async () => (await app.inject({ method: 'GET', url: '/v1/system', headers: { authorization: `Bearer ${token}` } })).json();
 
-    expect((await system()).backups.lastFailure).toBeNull();
+    expect((await system()).backups).toMatchObject({ listingUnavailable: true, lastFailure: null });
     await backUpIfDue(db, blocked, quiet, tls);
     await backUpIfDue(db, blocked, quiet, tls); // an hour later: still failing
     const failure = (await system()).backups.lastFailure;

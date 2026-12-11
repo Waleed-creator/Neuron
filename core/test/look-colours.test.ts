@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 // The desktop and the phone are one product: their Light and Dark looks share these colours.
 // The desktop's are in src/styles.css, the phone's in neuron/lib/src/look.dart; the backgrounds
 // are also in main.js (window colour, plain start-up picture) and in the phone's Android splash.
-// Some colours differ on purpose and are not compared: lines, grid, glow, and the phone's cards
-// (white in Light, as the desktop's panels, where the desktop's --surface-2 is grey for fields).
 const repo = path.join(__dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(repo, file), 'utf8');
 
@@ -32,7 +30,7 @@ const shared: [css: string, dart: string][] = [
   ['--tx', 'text'],
   ['--mu', 'muted'],
   ['--acc', 'accent'],
-  ['--acc', 'button'], // the phone's button is flat, in the accent
+  ['--button', 'button'],
   ['--holo', 'holo'],
   ['--on-acc', 'onAccent'],
   ['--on-btn', 'onButton'],
@@ -40,7 +38,6 @@ const shared: [css: string, dart: string][] = [
   ['--warn', 'warn'],
   ['--er', 'bad'],
 ];
-const orbParts = ['deep', 'mid', 'light', 'white', 'rim', 'shine', 'smoke', 'wisp'];
 
 describe('Light and Dark on the desktop and the phone', () => {
   const css = read('src/styles.css');
@@ -49,12 +46,12 @@ describe('Light and Dark on the desktop and the phone', () => {
   const dart = read('neuron/lib/src/look.dart');
 
   for (const look of ['dark', 'light'] as const) {
-    it(`${look}: the same background, text, accent, status and orb colours`, () => {
-      const phone = dartConst(dart, `${look}Look`), orb = dartConst(dart, `${look}Orb`);
-      const want = Object.fromEntries([...shared.map(([c, d]) => [d, desktop[look][c]]), ...orbParts.map((p) => [`orb.${p}`, desktop[look][`--orb-${p}`]])]);
-      const have = Object.fromEntries([...shared.map(([, d]) => [d, phone[d]]), ...orbParts.map((p) => [`orb.${p}`, orb[p]])]);
-      for (const hex of Object.values(want)) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
-      expect(have).toEqual(want);
+    it(`${look}: the same background, text, accent and status colours`, () => {
+      const phone = dartConst(dart, `${look}Look`);
+      for (const [cssName, dartName] of shared) {
+        expect(desktop[look][cssName]).toMatch(/^#[0-9A-F]{6}$/);
+        expect(phone[dartName]).toBe(desktop[look][cssName]);
+      }
     });
   }
 

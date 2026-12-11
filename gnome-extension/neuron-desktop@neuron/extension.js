@@ -109,9 +109,18 @@ class NeuronLive extends Clutter.Actor {
             return;
         this._clone.source?.disconnectObject(this);
         this._clone.source = actor;
-        actor?.connectObject('notify::allocation', () => this.queue_relayout(), this);
+        actor?.connectObject('notify::allocation', () => this.queue_relayout(),
+            'damaged', () => {
+                if (this.mapped)
+                    this._clone.queue_redraw();
+            }, this);
         this.visible = !!actor;
         this.queue_relayout();
+    }
+
+    vfunc_map() {
+        super.vfunc_map();
+        this._clone.queue_redraw();
     }
 
     // No size of its own: GNOME sizes the workspaces by what they contain, and a clone
@@ -197,7 +206,7 @@ export default class NeuronDesktopExtension extends Extension {
             this._connect(global.window_manager, signal, () => this._queueVisibility());
         for (const signal of ['restacked', 'in-fullscreen-changed', 'grab-op-end', 'workareas-changed'])
             this._connect(global.display, signal, () => this._queueVisibility());
-        this._connect(Main.overview, 'showing', () => this._queueVisibility());
+        this._connect(Main.overview, 'showing', () => this._queueVisibility('overview'));
         this._connect(Main.overview, 'hidden', () => this._queueVisibility());
         this._connect(Main.overview, 'hiding', () => this._queueRefresh());
         this._connect(Main.sessionMode, 'updated', () => this._queueVisibility());
@@ -462,8 +471,18 @@ export default class NeuronDesktopExtension extends Extension {
 
     // ---- visibility: lets NEURON pause when nobody can see it -------------
 
-    _queueVisibility() {
-        if (this._visibilityId)
+    _queueVisibility(state = this._computeVisibility()) {
+        // Wake on reveal, before the dock or workspace transition exposes the desktop.
+        // Delay only suspension so a short-lived cover cannot freeze a visible frame.
+        if (state !== 'hidden') {
+            if (this._visibilityId) {
+                GLib.source_remove(this._visibilityId);
+                this._visibilityId = 0;
+            }
+            this._writeVisibility(state);
+            return;
+        }
+        if (this._visibilityId || this._visibility === 'hidden')
             return;
         this._visibilityId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, VISIBILITY_DELAY_MS, () => {
             this._visibilityId = 0;

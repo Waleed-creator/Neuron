@@ -128,7 +128,7 @@ function SystemPanel({user,actions}:{user:User;actions:HomeActions}){
     {backups.lastFailure&&<Problem text={`The backup at ${timeOf(backups.lastFailure.at)} failed: ${backups.lastFailure.message}. The older backups are kept, and NEURON tries again every hour.`}/>}
     {!backups.locked&&<Problem text="Backups are not locked yet: anyone with the backup disk can read them. Make a new recovery key in Security and save it; from then on only that key opens them."/>}
     <div className="acct"><span>Folder</span><b className="path">{backups.folder}</b>
-      <span>Last backup</span><b>{backups.latestAt?timeOf(backups.latestAt):'None yet'}</b><span>Kept</span><b>{backups.count}</b></div>
+      <span>Last backup</span><b>{backups.listingUnavailable?'Unavailable':backups.latestAt?timeOf(backups.latestAt):'None yet'}</b><span>Kept</span><b>{backups.listingUnavailable?'Unavailable':backups.count}</b></div>
     <p className="sub" style={{marginTop:0}}>NEURON makes a backup once a day and keeps the newest 7{backups.locked?', locked with your recovery key':''}.</p>
     <h3 className="ph">Restore test</h3>
     {owner&&backups.testDue&&<Problem text="No backup has been tested in the last 30 days. A test opens the newest backup with your recovery key, the way a restore would, and checks it. NEURON's own data is not touched."/>}
@@ -136,8 +136,8 @@ function SystemPanel({user,actions}:{user:User;actions:HomeActions}){
     <div className="acct"><span>Last test</span><b>{test?`${timeOf(test.at)} · ${test.ok?'passed':'failed'}`:'Never'}</b>
       {test?.ok&&<><span>Took</span><b>{test.seconds} s</b>
         <span>It holds</span><b>{test.users} {test.users===1?'user':'users'}, {test.phones} {test.phones===1?'phone':'phones'}{test.hubKey?' and the Hub key':'; no Hub key, so phones would pair again'}</b></>}</div>
-    {owner?<BackupTester count={backups.count} actions={actions} tested={reload}/>
-      :<p className="sub" style={{marginTop:0}}>The owner tests backups with their recovery key.</p>}
+    {owner&&!backups.listingUnavailable?<BackupTester count={backups.count} actions={actions} tested={reload}/>
+      :!owner&&<p className="sub" style={{marginTop:0}}>The owner tests backups with their recovery key.</p>}
   </>)}
 
 function ActivityPanel({actions}:{actions:HomeActions}){

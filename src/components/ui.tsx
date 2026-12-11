@@ -19,6 +19,8 @@ export const Rise=(p:HTMLMotionProps<'div'>)=><motion.div variants={rise} {...p}
 
 /* ───────── Icons ───────── */
 const P:Record<string,string>={
+  layers:'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',info:'M12 3a9 9 0 1 0 .01 0M12 11v6M12 7v1',person:'M12 4a3.5 3.5 0 1 0 .01 0M4 21v-2a8 5 0 0 1 16 0v2z',
+  pin:'M8 3h8l-1 6 4 4v2H5v-2l4-4zM12 15v7',back:'M15 4l-8 8 8 8',maximize:'M4 4h16v16H4z',minimize:'M4 16h16',monitor:'M2 3h20v14H2zM8 21h8M12 17v4',
   shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',gear:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   power:'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   eyeoff:'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8M6.6 6.7C3.7 8.6 2 12 2 12s4 6 10 6c1.5 0 2.8-.4 4-.9',

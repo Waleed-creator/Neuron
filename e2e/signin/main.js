@@ -72,7 +72,18 @@ app.whenReady().then(async () => {
   };
   const fill = async (label, value) => { const ok = await js(`(() => { const l = [...document.querySelectorAll('.field label')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return false; l.parentElement.querySelector('input').focus(); return true; })()`); if (ok) { wc.insertText(value); await wait(80); } return ok; };
   const onHome = async (ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js("!!document.querySelector('.screens:not(.behind) .home .holo')")) return true; await wait(150); } return false; };
-  const ringNode = async (label) => { if (!(await js("!!document.querySelector('.ring')"))) await js("document.querySelector('.holo').click()"); await wait(450); return click(label); };
+  const openTool = async label => {
+    if (!await js("!!document.querySelector('.master')")) {
+      await waitFor("!document.querySelector('.holo').disabled",10000);
+      await js("document.querySelector('.holo').click()");
+    }
+    if (['Settings','Security','Sign out','Lock screen'].includes(label)) {
+      await js("document.querySelector('.account-menu > button').click()");
+      return click(label);
+    }
+    await js("document.querySelector('.master-nav button').click()");
+    return js(`(() => { const b=[...document.querySelectorAll('.tool-link')].find(b=>b.querySelector('b').textContent===${JSON.stringify(label)}); b?.click(); return !!b; })()`);
+  };
   const shot = async (name) => { await wait(1200); fs.writeFileSync(path.join(work, 'shots', name), (await wc.capturePage()).toPNG()); };
   const open = async () => { await win.loadFile(path.join(repo, 'renderer-dist/index.html')); };
 
@@ -119,7 +130,7 @@ app.whenReady().then(async () => {
   check((await bodyText()).includes('Save the key first'), 'Continue is refused until the key is marked saved');
   await click('I have saved my recovery key somewhere safe'); await click('Continue');
   check(await onHome(), 'saving the key ends on the home'); await shot('3-home.png');
-  check(!(await js("!!document.querySelector('.topbar')")) && !(await bodyText()).includes('NEURON'), 'the home shows the core alone, no top bar');
+  check(await js("!document.querySelector('.topbar,.master') && [...document.querySelectorAll('.master-prepared')].every(e=>e.inert && e.getBoundingClientRect().right<=0)"), 'the home shows the core alone, no top bar');
   // A slow canvas reveal used to leave only the grid after Home's poster appeared.
   for (const theme of ['light', 'dark']) {
     nativeTheme.themeSource = theme;
@@ -170,7 +181,7 @@ app.whenReady().then(async () => {
     check(await onHome() && Date.now()-reopened >= 2000 && !(await bodyText()).includes('Make a new recovery key'), `${theme}: the saved session opens Home after the splash`);
   }
 
-  // The home: the core opens the ring, a node opens its panel, Esc goes back.
+  // Home keeps its renderer through the master transition and feature navigation.
   // From here the page behaves as on the focused desktop: a hidden window never has the
   // system's focus, so :focus-visible would not match; DevTools' focus emulation stands in.
   wc.debugger.attach(); await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -206,71 +217,35 @@ app.whenReady().then(async () => {
   const renderer = await js("(gl => gl ? gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) : 'no WebGL')(document.createElement('canvas').getContext('webgl'))");
   check(!/swiftshader|llvmpipe|softpipe|software/i.test(renderer), `a graphics card draws WebGL, so the home shows the 3D avatar (${renderer})`);
   check(await hasClip('Idle'), 'the bundled V3 model loads and plays Idle');
-  // Opened from the keyboard: the first node has the keyboard, lit without a box around it.
-  // The iris has reached its turquoise color before Transform ends. Capture the
-  // displayed frames across the handoff: a one-frame flash escapes playhead checks.
-  // Pin the outer float so every paint samples the same point on the iris.
-  // The model's clips still run; the float is measured separately below.
-  const fixedPosition = await wc.insertCSS('.holo { animation-play-state: paused !important; }');
-  await wait(100);
-  const avatar = await avatarBounds();
-  const patchSize = Math.round(avatar.width * .014);
-  const iris = { x: Math.round(avatar.x + avatar.width * .387 - patchSize / 2),
-    y: Math.round(avatar.y + avatar.height * .432 - patchSize / 2), width: patchSize, height: patchSize };
-  const greens = [];
-  const measureIris = (_event, _dirty, image) => {
-    const pixels = image.crop(iris).toBitmap();
-    let green = 0;
-    for (let i = 1; i < pixels.length; i += 4) green += pixels[i];
-    greens.push(green / (pixels.length / 4));
-  };
-  press('Space', ' ');
-  check(await waitFor("(v => v.animationName === 'Transform' && v.currentTime > .85 * v.duration)(document.querySelector('.desktop-avatar model-viewer'))"),
-    'the opening scan reaches its final frames');
-  wc.on('paint', measureIris);
-  check(await js("document.querySelectorAll('.ring .node').length") === 7, 'Space on the core opens the ring with its 7 nodes');
-  check(await js("(n => n?.classList.contains('node') && n.matches(':focus-visible') && getComputedStyle(n).outlineStyle === 'none' && getComputedStyle(n.querySelector('.ni')).borderTopColor === 'rgb(141, 160, 173)')(document.activeElement)"), 'opened from the keyboard, the first node has the keyboard, lit without a box');
-  check(await hasClip('Active'), 'Transform finishes in the Active loop');
-  await wait(220);
-  wc.off('paint', measureIris);
-  await wc.removeInsertedCSS(fixedPosition);
-  check(greens.length >= 3 && Math.max(...greens) - Math.min(...greens) < 10, 'the iris holds its color across the last scan frame and the first Active frames');
-  check(await js(`${avatarLit}(document.querySelector('.holo'))`), 'the core stays lit while the ring is open');
-  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
-  check(!(await js("!!document.querySelector('.ring')")) && (await js("document.activeElement?.classList.contains('holo')")), 'Esc closes the ring and gives the keyboard back to the core');
-  check(homeSays.join() === 'false,true', `the home tells NEURON when the ring opens and when it is clear again (${homeSays.join()})`);
-  check(await hasClip('Idle'), 'Escape finishes Return in the Idle loop');
-  // Resize the actual renderer and compare its closed and open layout at each size.
+  check(await waitFor("document.querySelector('.master-prepared')?.inert && document.querySelector('.master-prepared').getBoundingClientRect().right <= 0 && document.activeElement === document.querySelector('.holo')"), 'the prepared tool page stays outside Home and leaves focus on the avatar');
+  press('Space',' ');
+  check(await waitFor("!!document.querySelector('.master')"), 'Space opens My Tools');
+  check(await hasClip('Active'), 'Transform reaches Active');
+  check(await js("document.querySelector('.holo').disabled"), 'avatar cannot reopen or dismiss the master');
+  await js("document.querySelector('.holo').click()");
+  check(await js("document.querySelectorAll('.master').length === 1"), 'repeat click keeps one master');
+  const closeMaster = () => js("document.querySelector('[aria-label=\"Close Master Window\"]').click()");
+  // A native close after the idle timeout delivers no pointer or key event to the page.
+  await js("document.documentElement.classList.add('neuron-idle')");
+  wc.send('neuron:master-closed');
+  check(await waitFor("!!document.querySelector('.phase-home .holo:focus')",10000), 'Return reaches Home and restores keyboard focus');
+  check(homeSays.join() === 'false,true', 'wallpaper waits through opening and Return');
+  await js("document.querySelector('.holo').click()");
+  await wait(55); await closeMaster();
+  check(await waitFor("!!document.querySelector('.phase-home .holo:not(:disabled)')",5000),'closing during Transform releases the avatar even with no new pointer input');
+  await js("document.documentElement.classList.remove('neuron-idle')");
   for (const [width,height] of [[320,568],[568,320],[1366,768],[1920,1080],[3440,1440]]) {
-    await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:false});
-    const closed = await avatarBounds();
+    await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await js("document.querySelector('.holo').click()");
-    await wait(700);
-    const opened = await avatarBounds();
-    const items = await js("[...document.querySelectorAll('.ring .node')].map(el => el.getBoundingClientRect().toJSON())");
-    const inside = r => r.left >= 4 && r.top >= 4 && r.right <= width-4 && r.bottom <= height-4;
-    const overlaps = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    const centered = r => Math.abs(r.y + r.height/2 - height/2) < 3.1 && Math.abs(r.x + r.width/2 - width/2) < .5;
-    check(Math.abs(closed.width-opened.width) < .5 && Math.abs(closed.height-opened.height) < .5 && [closed,opened].every(r => inside(r) && centered(r)) &&
-      opened.width > Math.min(width,height)*.45,
-      `the avatar stays centered at the same size with room around it at ${width}x${height}`);
-    check(items.length === 7 && items.every((r,i) => inside(r) && items.slice(i+1).every(s => !overlaps(r,s))),
-      `all command buttons fit separately at ${width}x${height}`);
-    await js("document.querySelector('.holo').click()");
-    await waitFor("!document.querySelector('.ring')");
+    await wait(450);
+    check(await js("document.querySelector('.master-scroll').scrollWidth <= document.querySelector('.master-scroll').clientWidth + 1 && document.querySelector('.master-bar').scrollWidth <= innerWidth"), `master fits ${width}x${height}`);
+    await closeMaster(); await waitFor("!!document.querySelector('.phase-home')",10000);
   }
   await wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
-  await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  await hasClip('Idle');
-  await js("document.querySelector('.holo').focus()");
-  for (const x of [.12, .88]) {
-    await clickCore(x);
-    await wait(150);
-    check(await js("!document.querySelector('.ring')"), 'clicking empty space beside the face leaves the menu closed');
-    if (await js("!!document.querySelector('.ring')")) {
-      await js("document.querySelector('.holo').click()");
-      await hasClip('Idle');
-    }
+  await wait(300);
+  for(const x of [.12,.88]){
+    await clickCore(x); await wait(150);
+    check(await js("!document.querySelector('.master')"),'empty space leaves the master closed');
   }
   const matchingHits = await js(`(() => {
     const button = document.querySelector('.holo');
@@ -288,19 +263,34 @@ app.whenReady().then(async () => {
   check(matchingHits, 'hover matches the 3D click target across the edges of the face');
   const face = await avatarBounds();
   wc.sendInputEvent({ type: 'mouseMove', x: Math.round(face.x + face.width / 2), y: Math.round(face.y + face.height / 2) });
-  check(await waitFor(`document.querySelector('.holo.over-avatar') && !document.querySelector('.ring') && ${avatarLit}(document.querySelector('.holo'))`),
+  check(await waitFor(`document.querySelector('.holo.over-avatar') && !document.querySelector('.master') && ${avatarLit}(document.querySelector('.holo'))`),
     'hover adds only the soft highlight and leaves the menu closed');
-  await clickCore(); await wait(160); await clickCore();
-  // The avatar can be back in Idle a moment before the ring has finished going.
-  check(await waitFor("document.querySelector('.desktop-avatar.ready model-viewer')?.animationName === 'Idle' && !document.querySelector('.ring')", 10000), 'a second click during Transform returns to idle');
-  // Opened with the mouse: no node is lit; an arrow key moves onto the first one.
   await clickCore(); await wait(450);
-  check(await js("document.activeElement?.classList.contains('ring') && getComputedStyle(document.activeElement).outlineStyle === 'none' && !document.querySelector('.ring .node:focus')"), 'opened with the mouse, no node is lit'); await shot('9-ring.png');
-  await waitFor("document.documentElement.classList.contains('neuron-idle')", 10000);
-  const playhead = () => js("document.querySelector('.desktop-avatar model-viewer').currentTime");
-  const beforeIdle = await playhead();
-  await wait(350);
-  check(await hasClip('Active') && await playhead() !== beforeIdle, 'the open avatar keeps playing with the pointer resting on the face');
+  check(await js("!!document.querySelector('.master') && !document.querySelector('.over-avatar')"), 'hover clears while working in the master');
+  await shot('9-master.png');
+  await click('Explore'); await click('Featured');
+  check(await until('Backup Summary') && !(await bodyText()).includes('Runtime Inspector'), 'Featured filters the extension catalog');
+  await click('All'); await js("document.querySelector('.catalog-search').focus()"); await wc.insertText('runtime');
+  check(await until('Runtime Inspector') && !(await bodyText()).includes('Backup Summary'), 'catalog search includes uninstalled extensions');
+  wc.selectAll(); await wc.insertText('backup'); await click('Install & Enable'); await click('Manage');
+  check(await until('Backup Summary') && await until('Enabled'), 'installed tool appears in Manage');
+  await click('Disable'); await click('My Tools');
+  check(!(await bodyText()).includes('Backup Summary'), 'disabled tool leaves My Tools');
+  await click('Manage'); await click('Enable'); await openTool('Backup Summary');
+  check(await until('Backups kept'),'enabled extension displays real Hub fields');
+  const extensionsDir=path.join(work,'data','extensions');
+  fs.mkdirSync(extensionsDir,{recursive:true});
+  const [firstTool]=JSON.parse(fs.readFileSync(path.join(repo,'neuron/assets/tools/catalog.json'),'utf8'));
+  fs.writeFileSync(path.join(extensionsDir,firstTool.id+'.json'),JSON.stringify({...firstTool,version:2,fields:['lastBackup']}));
+  await click('Manage');
+  check(await until('Update to v2'),'the Hub publishes an independent compatible extension update');
+  await click('Update to v2');
+  await openTool('Backup Summary');
+  check(await until('Last backup') && !(await bodyText()).includes('Backups kept'),'updating changes the installed feature without an app upgrade');
+  await click('Manage'); await click('Uninstall');
+  check(await until('No extensions installed.'),'extension uninstalls independently');
+  await closeMaster(); await waitFor("!!document.querySelector('.phase-home')",10000);
+  await js("window.dispatchEvent(new PointerEvent('pointermove'))");
   const gridSample = () => js(`(() => {
     const grid = document.querySelector('.home-grid');
     const sample = document.createElement('canvas');
@@ -322,16 +312,8 @@ app.whenReady().then(async () => {
   for (const until = Date.now() + 5150; Date.now() < until; await wait(100)) heights.push((await avatarBounds()).top);
   const travel = Math.max(...heights) - Math.min(...heights);
   check(travel > 5.8 && travel <= 6.1, 'the whole avatar travels six pixels vertically over a five-second cycle');
-  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"); await wait(100);
-  check(await js("document.activeElement === document.querySelector('.ring .node')"), 'an arrow key then moves onto the first node');
-  // A NEURON that was hidden for a while (another window over it) still animates the ring
-  // open: the page's clock must stay the browser's, or the nodes pop in at once.
-  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
-  wc.send('neuron:visibility', 'hidden'); await wait(1500); wc.send('neuron:visibility', 'visible'); await wait(300);
-  await js("window.__fade = []; (function sample() { const nodes = document.querySelectorAll('.ring .node'); for (const n of nodes) window.__fade.push(+getComputedStyle(n).opacity); if (window.__fade.length < 1050) setTimeout(sample, 4); })()");
-  await clickCore(); await wait(800);
-  check(await js("window.__fade.some((o) => o > 0.05 && o < 0.95)"), 'after NEURON was hidden, the ring still opens with its animation (nodes do not pop in)');
-  await ringNode('Settings');
+  wc.send('neuron:visibility', 'hidden'); await wait(250); wc.send('neuron:visibility', 'visible'); await wait(250);
+  await openTool('Settings');
   check(await until('Account') && (await bodyText()).includes('waleed'), 'Settings shows the account'); await shot('8-settings.png');
   // Looks: System at first, following the computer's light or dark setting; Light and Dark stay
   // whatever the computer says. Each change recolours everything at once and is kept; the avatar uses the matching materials.
@@ -350,7 +332,7 @@ app.whenReady().then(async () => {
   await click('Light');
   check(await eventually(async () => (await looks('light', light)) && (await themeButtons()) === 'System,Light*,Dark' && toldMain.join() === 'light,dark,light'), 'choosing Light turns NEURON Light on a dark computer');
   await open(); check(await onHome() && (await eventually(async () => (await looks('light', light)) && toldMain.join() === 'light,dark,light,light')), 'Light is kept when NEURON opens again, and the main process is told at start');
-  await ringNode('Settings'); await until('Account');
+  await openTool('Settings'); await until('Account');
   check((await themeButtons()) === 'System,Light*,Dark', 'and Settings shows Light chosen');
   await click('Dark'); await eventually(() => looks('dark', dark));
   // Nothing may change here, so this one waits a fixed time.
@@ -361,10 +343,10 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = 'dark';
   check(await eventually(async () => (await looks('dark', dark)) && toldMain.join() === 'light,dark,light,light,dark,light,dark'), 'and keeps following it');
   await js("document.dispatchEvent(new KeyboardEvent('keydown'))"); await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
-  check(await waitFor("!document.querySelector('.panel') && !!document.querySelector('.ring')"), 'Esc closes the panel and shows the ring again');
+  check(await waitFor("!document.querySelector('.pbody') && !!document.querySelector('.master')"), 'Esc returns from the tool to My Tools');
   // Security lists the sessions; a sign-in from elsewhere can be ended from here.
   const elsewhere = (await coreRequest('POST', '/v1/auth/login', { body: { username: 'waleed', password: 'correct horse 1!' }, timeoutMs: 15000 })).data.token;
-  await ringNode('Security'); await until('Where you are signed in');
+  await openTool('Security'); await until('Where you are signed in');
   check(await until('Another sign-in') && (await bodyText()).includes('This computer'), 'Security lists this computer and the other sign-in'); await shot('12-security.png');
   await click('Sign out of the other session');
   check(await until('Signed out of 1 other session.'), 'Security signs out the other session');
@@ -374,19 +356,19 @@ app.whenReady().then(async () => {
     return text.includes('This computer') && !text.includes('Another sign-in');
   }), 'and the list shows only this computer');
   // System: the core and its backups.
-  await js("document.querySelector('.panel .x').click()"); await wait(400);
-  await ringNode('System');
+  await js("document.querySelector('.tool-back').click()"); await wait(400);
+  await openTool('System');
   check(await until('Schema') && await until('Last backup') && (await bodyText()).includes(path.join(work, 'data', 'backups')), 'System shows the core and where backups go'); await shot('10-system.png');
   check((await bodyText()).includes('locked with your recovery key') && !(await bodyText()).includes('not locked yet'), 'a saved recovery key locks the backups, and System says so');
   // Activity: the audit log, newest first.
-  await js("document.querySelector('.panel .x').click()"); await wait(400);
-  await ringNode('Activity');
+  await js("document.querySelector('.tool-back').click()"); await wait(400);
+  await openTool('Activity');
   await until('Household set up');
   const feed = await bodyText(), newer = feed.indexOf('Signed out other sessions'), older = feed.indexOf('Household set up');
   check(newer >= 0 && older > newer, 'Activity shows the audit log, newest first'); await shot('11-activity.png');
   // Devices: a pairing code; the phone that uses it shows at once and can be removed.
-  await js("document.querySelector('.panel .x').click()"); await wait(400);
-  await ringNode('Devices');
+  await js("document.querySelector('.tool-back').click()"); await wait(400);
+  await openTool('Devices');
   check(await until('No phone is paired yet'), 'Devices says no phone is paired yet');
   await click('Show a pairing code');
   check(await until('It works once') && (await js("!!document.querySelector('.pair svg.qr path')")), 'Devices shows a pairing QR that works once'); await shot('14-devices.png');
@@ -407,12 +389,12 @@ app.whenReady().then(async () => {
   await wc.insertText('back'); await wait(200);
   check(await js("[...document.querySelectorAll('.pal [role=option]')].map(e => e.textContent).join()") === 'System', 'typing "back" finds System by its keywords'); await shot('13-palette.png');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"); await wait(500);
-  check(!(await palette()) && (await js("document.querySelector('.panel h2')?.textContent")) === 'System', 'Enter opens the System panel');
-  await js("document.querySelector('.panel .x').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300); await wc.insertText('zzz');
+  check(!(await palette()) && (await js("document.querySelector('.work-area h2')?.textContent")) === 'System', 'Enter opens the System panel');
+  await js("document.querySelector('.tool-back').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300); await wc.insertText('zzz');
   check(await until('Nothing matches'), 'a search with no match says so');
   await esc(); await wait(400);
-  check(!(await palette()) && (await js("!!document.querySelector('.panel')")) && (await js("!!document.activeElement?.matches('.panel .x')")), 'Esc closes only the palette and gives the keyboard back');
-  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  check(!(await palette()) && (await js("!!document.querySelector('.pbody')")) && (await js("!!document.activeElement?.matches('.tool-back')")), 'Esc closes only the palette and gives the keyboard back');
+  await js("document.querySelector('.tool-back').click()"); await wait(400);
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
   // The monthly restore test. The first backup comes a minute after the core starts; the
@@ -420,19 +402,19 @@ app.whenReady().then(async () => {
   const backupDir = path.join(work, 'data', 'backups'), madeBy = Date.now() + 90000;
   while (!(fs.existsSync(backupDir) && fs.readdirSync(backupDir).some((f) => f.endsWith('.db.enc'))) && Date.now() < madeBy) await wait(500);
   const dataBefore = fs.readdirSync(path.join(work, 'data')).sort().join();
-  await ringNode('System');
+  await openTool('System');
   check(await until('Test the newest backup') && await until('No backup has been tested in the last 30 days'), 'with a backup made, System asks the owner to test it');
   await click('Test the newest backup'); await fill('Recovery key', 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF'); await click('Test');
   check(await until('Wrong recovery key', 30000), 'a wrong recovery key is refused');
-  await js("document.querySelector('.panel .field input').select()"); wc.insertText(key); await wait(80); await click('Test');
+  await js("document.querySelector('.pbody .field input').select()"); wc.insertText(key); await wait(80); await click('Test');
   check(await until('Passed: the newest backup opened and checked out', 30000) && await eventually(async () => !(await bodyText()).includes('Never') && (await bodyText()).includes('passed')), 'the right key passes the test, and System shows when it ran and how long it took'); await shot('16-restore-test.png');
   check(!(await bodyText()).includes('No backup has been tested'), 'and stops asking for one');
   check(fs.readdirSync(path.join(work, 'data')).sort().join() === dataBefore, "the test leaves NEURON's data folder as it was");
-  await js("document.querySelector('.panel .x').click()"); await wait(400);
+  await js("document.querySelector('.tool-back').click()"); await wait(400);
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); await wait(400);
 
   // Security: a new key at any time.
-  await ringNode('Security'); await until('Recovery key');
+  await openTool('Security'); await until('Recovery key');
   await click('Make a new recovery key'); check(await until('will stop working'), 'Security can make a new key');
   await fill('Password', 'correct horse 1!'); await click('Make a new key'); await until('Your new recovery key');
   const settingsKey = await js("document.querySelector('.rkey')?.textContent || ''");
@@ -448,7 +430,7 @@ app.whenReady().then(async () => {
 
   await open(); check(await onHome() && !(await bodyText()).includes('Sign in'), 'reopening goes straight to the home');
 
-  await ringNode('Sign out');
+  await openTool('Sign out');
   check(await until('Forgot password?'), 'sign out shows sign in'); check(!fs.existsSync(sessionFile), 'sign out deletes the session file');
   await open(); check(await until('Forgot password?'), 'after sign out, reopening asks to sign in');
 
@@ -457,7 +439,7 @@ app.whenReady().then(async () => {
   await fill('Password', 'correct horse 1!'); await click('Sign in');
   check(await onHome(), 'right password signs in');
 
-  await ringNode('Sign out'); await until('Forgot password?');
+  await openTool('Sign out'); await until('Forgot password?');
   await click('Forgot password?'); check(await until('Reset your password'), 'forgot password opens reset');
   await fill('Username', 'waleed'); await fill('Recovery key', key.toLowerCase().replace(/-/g, ' ')); await fill('New password', 'a brand new pass 2'); await fill('Confirm new password', 'a brand new pass 2');
   await click('Reset password'); check(await until('Your new recovery key'), 'reset with the key shows a new key'); await shot('5-newkey.png');
@@ -527,9 +509,9 @@ app.whenReady().then(async () => {
   check(await waitFor("!document.querySelector('.securing') && document.querySelector('.desktop-avatar img')?.naturalWidth > 0 && !document.querySelector('.desktop-avatar model-viewer')"), 'the still avatar is available after the startup screen clears');
   await clickCore(.12);
   await wait(150);
-  check(await js("!document.querySelector('.ring')"), 'transparent poster pixels leave the menu closed');
+  check(await js("!document.querySelector('.master')"), 'transparent poster pixels leave the menu closed');
   await clickCore();
-  check(await waitFor("!!document.querySelector('.ring')"), 'clicking the visible poster opens the menu');
+  check(await waitFor("!!document.querySelector('.master')"), 'clicking the visible poster opens the menu');
   await wc.debugger.sendCommand('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   check(await waitFor("getComputedStyle(document.querySelector('.holo')).animationName === 'none'"), 'reduced motion keeps the avatar still');
 

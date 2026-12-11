@@ -32,7 +32,7 @@ export default defineConfig(
   // The page (React).
   { files: ['src/**/*.{ts,tsx}'], ...reactHooks.configs.flat.recommended, languageOptions: { globals: globals.browser } },
   // The core, its build and the power-cut test run on Node.
-  { files: ['core/**/*.{ts,mjs}', 'e2e/power-cut/**', 'vite.config.ts'], languageOptions: { globals: globals.node } },
+  { files: ['core/**/*.{ts,mjs}', 'e2e/power-cut/**', 'e2e/gnome/*.mjs', 'vite.config.ts'], languageOptions: { globals: globals.node } },
   // Electron's main process, preload and the sign-in e2e test: CommonJS.
   {
     files: ['*.js', 'e2e/signin/**/*.js'],

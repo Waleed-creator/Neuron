@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,13 +10,27 @@ import 'package:neuron/src/hub.dart';
 import 'package:neuron/src/look.dart';
 import 'package:neuron/src/session.dart';
 import 'package:neuron/src/store.dart';
+import 'package:neuron/src/tool_library.dart';
 
 class _UnavailableCache extends Store {
+  @override
+  Future<List<InstalledTool>> installedTools() async => [];
+  @override
+  Future<Set<String>> pinnedTools() async => {'Devices'};
+
   @override
   Future<Map<String, dynamic>?> snapshot() async => throw PlatformException(code: 'read_unavailable');
 
   @override
   Future<void> saveSnapshot(Map<String, dynamic> snapshot) async => throw PlatformException(code: 'write_unavailable');
+}
+
+class _ToolStore extends _UnavailableCache {
+  List<InstalledTool> data=[];
+  @override
+  Future<List<InstalledTool>> installedTools() async => data;
+  @override
+  Future<void> saveTools(List<InstalledTool> tools) async {data=List.of(tools);}
 }
 
 class _TestSession extends Fake implements Session {
@@ -25,6 +41,8 @@ class _TestSession extends Fake implements Session {
   );
   @override
   final hub = Hub(addresses: [], port: 1, fingerprint: 'test');
+  int catalogVersion=1;
+  Completer<void>? catalogWait;
   bool removed = false;
   bool keyUnavailable = false;
 
@@ -37,6 +55,11 @@ class _TestSession extends Fake implements Session {
   @override
   Future<dynamic> call(String method, String path, {Object? body}) async {
     switch (path) {
+      case '/v1/extensions':
+        await catalogWait?.future;
+        if(catalogVersion==0)throw HubError(404,'not_found','Older Hub');
+        return {'extensions':[{'format':1,'id':'backup-summary','name':'Backup Summary','description':'Read backup details',
+          'category':'Productivity','version':catalogVersion,'fields':['lastBackup']}]};
       case '/v1/system':
         if (keyUnavailable) throw PlatformException(code: 'keystore_unavailable');
         return {'version': 'test-version', 'uptimeSeconds': 5, 'backups': {'count': 0}};
@@ -64,6 +87,9 @@ void main() {
       session: session, store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) => fail('pairing lost'),
     )));
     await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Open Master Window'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('System')); await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.textContaining('sign-in key is unavailable'), findsOneWidget);
     session.keyUnavailable = false;
@@ -74,6 +100,59 @@ void main() {
   });
 
   for (final look in [lightLook, darkLook]) {
+    testWidgets('Master Window extension lifecycle on ${look.brightness.name}', (tester) async {
+      await tester.runAsync(starterTools);
+      final session=_TestSession()..catalogVersion=0;
+      final store=_ToolStore();
+      tester.view.physicalSize=const Size(390,780);
+      tester.view.devicePixelRatio=1;
+      addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(theme:neuronTheme(look),home:HomeScreen(session:session,store:store,onPending:(){},onUnpaired:(_){})));
+      await tester.pump(); await tester.tap(find.bySemanticsLabel('Open Master Window'));await tester.pumpAndSettle();
+      Future<void> tab(String name) async {
+        await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text(name)).first);await tester.pumpAndSettle();
+      }
+      await tab('Explore');
+      expect(find.textContaining('Hub catalog unavailable'),findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip,'Featured'));await tester.pumpAndSettle();
+      expect(find.text('Runtime Inspector'),findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip,'All'));await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField),'runtime');await tester.pumpAndSettle();
+      expect(find.text('Runtime Inspector'),findsOneWidget);expect(find.text('Backup Summary'),findsNothing);
+      await tester.enterText(find.byType(TextFormField),'backup');await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Install & Enable').first);
+      await tester.tap(find.text('Install & Enable').first);await tester.pumpAndSettle();
+      expect(store.data.single.enabled,isTrue);
+      await tab('My Tools');await tester.ensureVisible(find.byTooltip('Pin Backup Summary'));
+      await tester.tap(find.byTooltip('Pin Backup Summary'));await tester.pumpAndSettle();
+      expect(store.data.single.pinned,isTrue);
+      session.catalogVersion=2;
+      await tab('Manage');
+      session.catalogWait=Completer<void>();
+      await tester.tap(find.text('Check for updates'));await tester.pump();
+      expect(find.text('Update to v2'), findsOneWidget);
+      session.catalogWait!.complete();await tester.pumpAndSettle();
+      await tester.tap(find.text('Update to v2'));await tester.pumpAndSettle();
+      expect(store.data.single.tool.fields,['lastBackup']);
+      expect(store.data.single.pinned,isTrue);
+      await tester.tap(find.byType(SwitchListTile));await tester.pumpAndSettle();
+      await tab('My Tools');expect(find.text('Backup Summary'),findsNothing);
+      await tester.tap(find.byTooltip('Close Master Window'));await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Open Master Window'));await tester.pumpAndSettle();
+      await tab('Manage');expect(find.textContaining('Disabled'),findsOneWidget);
+      await tester.tap(find.text('Uninstall'));await tester.pumpAndSettle();
+      expect(store.data,isEmpty);expect(tester.takeException(),isNull);
+      await tab('Explore');await tester.ensureVisible(find.text('Install & Enable').first);
+      await tester.tap(find.text('Install & Enable').first);await tester.pumpAndSettle();
+      expect(store.data.single.pinned,isFalse);
+      await tester.tap(find.byTooltip('Close Master Window'));await tester.pump(const Duration(milliseconds:80));
+      expect(find.bySemanticsLabel('Open Master Window'),findsNothing);
+      expect(await tester.binding.handlePopRoute(),isTrue);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Open Master Window'),findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('waiting in landscape with large text on ${look.brightness.name}', (tester) async {
       tester.view.physicalSize = const Size(720, 320);
       tester.view.devicePixelRatio = 1;
@@ -97,6 +176,9 @@ void main() {
       session: _TestSession(), store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) {},
     )));
     await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Open Master Window'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('System')); await tester.pump();
     expect(find.text('test-version'), findsOneWidget);
     expect(find.textContaining('save the offline copy'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);

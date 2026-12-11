@@ -75,6 +75,7 @@ export default function HomeGrid({stage}:{stage:RefObject<HTMLDivElement|null>})
     function tick(time:number) {
       frame = 0
       if (!avatar) return
+      if (avatar.disabled && Number.isFinite(lastLift)) return
       if(time-lastSample<1000/30-1){
         frame=requestAnimationFrame(tick)
         return
@@ -86,22 +87,24 @@ export default function HomeGrid({stage}:{stage:RefObject<HTMLDivElement|null>})
         draw(lift)
         lastLift = lift
       }
-      if (!motion.matches && !root.classList.contains('neuron-paused') &&
-          (!root.classList.contains('neuron-idle') || avatar.classList.contains('open'))) {
+      if (!avatar.disabled && !motion.matches && !root.classList.contains('neuron-paused') &&
+          !root.classList.contains('neuron-idle')) {
         frame = requestAnimationFrame(tick)
       }
     }
     function wake() {
       if (!frame) frame = requestAnimationFrame(tick)
     }
+    let lastDpr = 0, lastTheme:string|undefined
     function refresh() {
-      width = canvas.clientWidth
-      height = canvas.clientHeight
-      size = avatar!.getBoundingClientRect().width
-      if (!width || !height || !size) return
+      const nextWidth=canvas.clientWidth,nextHeight=canvas.clientHeight,nextSize=avatar!.offsetWidth
+      if (!nextWidth || !nextHeight || !nextSize) return
       const dpr = Math.min(devicePixelRatio || 1,2)
-      canvas.width = Math.round(width*dpr)
-      canvas.height = Math.round(height*dpr)
+      if (width===nextWidth && height===nextHeight && size===nextSize && dpr===lastDpr && lastTheme===root.dataset.theme) return
+      width=nextWidth; height=nextHeight; size=nextSize; lastDpr=dpr; lastTheme=root.dataset.theme
+      const pixelsX=Math.round(width*dpr),pixelsY=Math.round(height*dpr)
+      if (canvas.width!==pixelsX) canvas.width=pixelsX
+      if (canvas.height!==pixelsY) canvas.height=pixelsY
       ctx!.setTransform(canvas.width/width,0,0,canvas.height/height,0,0)
       traces = circuitLayout(width,height)
       colours = {trace:themeColour('--trace'),dot:themeColour('--trace-dot'),end:themeColour('--trace-end'),bg:themeColour('--bg')}
@@ -116,7 +119,7 @@ export default function HomeGrid({stage}:{stage:RefObject<HTMLDivElement|null>})
     resize.observe(avatar)
     const state = new MutationObserver(wake)
     state.observe(root,{attributes:true,attributeFilter:['class']})
-    state.observe(avatar,{attributes:true,attributeFilter:['class']})
+    state.observe(avatar,{attributes:true,attributeFilter:['class','disabled']})
     addEventListener('resize',refresh)
     addEventListener('neuron-theme',refresh)
     motion.addEventListener('change',wake)

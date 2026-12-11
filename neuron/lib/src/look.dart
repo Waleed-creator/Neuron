@@ -116,6 +116,7 @@ final _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(
 ThemeData neuronTheme(Look look) {
   final theme = ThemeData(
     useMaterial3: true,
+    splashFactory: InkRipple.splashFactory,
     brightness: look.brightness,
     fontFamily: 'Manrope',
     scaffoldBackgroundColor: look.bg,

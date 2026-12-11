@@ -36,6 +36,7 @@ export interface CoreBridge{
   recover(input:{username:string;recoveryKey:string;newPassword:string}):Promise<Answer<{user:User;recoveryKey:string}>>
   newRecoveryKey(input:{password:string}):Promise<Answer<{recoveryKey:string}>>
   confirmRecoveryKey():Promise<Answer<object>>
+  extensions():Promise<Answer<{extensions:unknown[]}>>
   system():Promise<Answer<SystemStatus>>
   activity():Promise<Answer<{entries:ActivityEntry[]}>>
   testBackup(input:{recoveryKey:string}):Promise<Answer<{test:BackupTest}>>
@@ -57,6 +58,7 @@ const offline:CoreBridge={
   recover:async()=>missing,
   newRecoveryKey:async()=>missing,
   confirmRecoveryKey:async()=>missing,
+  extensions:async()=>missing,
   system:async()=>missing,
   activity:async()=>missing,
   testBackup:async()=>missing,

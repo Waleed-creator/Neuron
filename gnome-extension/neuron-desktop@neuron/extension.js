@@ -383,7 +383,7 @@ export default class NeuronDesktopExtension extends Extension {
         if (this._windows.has(win))
             return;
         // Dialogs NEURON may open stay ordinary windows.
-        if (win.get_transient_for() || win.get_window_type() !== Meta.WindowType.NORMAL)
+        if (win.get_title() === 'NEURON Master Window' || win.get_transient_for() || win.get_window_type() !== Meta.WindowType.NORMAL)
             return;
 
         win.set_type?.(Meta.WindowType.DESKTOP);

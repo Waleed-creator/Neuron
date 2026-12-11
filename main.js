@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { app, BrowserWindow, Menu, ipcMain, nativeImage, nativeTheme, screen, shell } = require('electron');
+const { app, BaseWindow, WebContentsView, Menu, ipcMain, nativeImage, nativeTheme, screen, shell } = require('electron');
 const { showStartupColour, writeFileAtomic } = require('./boot-pictures');
 const { createCoreIpc } = require('./core-ipc');
 
@@ -36,6 +36,65 @@ const MAX_RENDERER_CRASHES = 3;
 const RENDERER_CRASH_WINDOW_MS = 60000;
 
 let mainWindow = null;
+let appView = null;
+let masterWindow = null;
+function attachView(host) {
+  host.contentView.addChildView(appView);
+  fitView(host);
+}
+function fitView(host) {
+  const [width, height] = host.getContentSize();
+  appView.setBounds({ x: 0, y: 0, width, height });
+}
+function returnHome() {
+  if (!masterWindow || masterWindow.isDestroyed()) return;
+  const old = masterWindow;
+  masterWindow = null;
+  old.contentView.removeChildView(appView);
+  attachView(mainWindow);
+  mainWindow.show();
+  old.destroy();
+  sendVisibility();
+  if (!appView.webContents.isCrashed()) {
+    appView.webContents.focus();
+    appView.webContents.send('neuron:master-closed');
+  }
+}
+function openMaster() {
+  if (masterWindow || scene !== 'dash' || !mainWindow) return;
+  // Invalidate an in-flight Home capture before the renderer can move to the tool window.
+  wallpaperRevision++;
+  homeBusy = true;
+  const { workArea } = screen.getDisplayMatching(mainWindow.getBounds());
+  const width = Math.min(1040, Math.floor(workArea.width * .86));
+  const height = Math.min(760, Math.floor(workArea.height * .86));
+  masterWindow = new BaseWindow({
+    title: 'NEURON Master Window', frame: false, show: false,
+    x: workArea.x + Math.floor((workArea.width - width) / 2),
+    y: workArea.y + Math.floor((workArea.height - height) / 2), width, height,
+    minWidth: Math.min(320, workArea.width), minHeight: Math.min(240, workArea.height),
+    backgroundColor: LOOK_COLOURS[look], icon: path.join(__dirname, 'assets', 'icon.png'),
+  });
+  const host = masterWindow;
+  host.on('close', event => {
+    if (!allowQuit) { event.preventDefault(); returnHome(); }
+  });
+  host.on('closed', () => { if (masterWindow === host) masterWindow = null; });
+  host.on('resize', () => { if (masterWindow === host) fitView(host); });
+  host.on('minimize', sendVisibility);
+  host.on('restore', sendVisibility);
+  mainWindow.contentView.removeChildView(appView);
+  // Keep the rendered Home size through reparenting. The maximize configure
+  // supplies the real work area, skipping a layout at the smaller restore size.
+  host.contentView.addChildView(appView);
+  host.maximize();
+  host.show();
+  if (host.isMaximized()) fitView(host);
+  appView.webContents.focus();
+  // Uncover GNOME's clean Home wallpaper behind the movable window.
+  mainWindow.hide();
+  sendVisibility();
+}
 let allowQuit = false;
 // What the extension reports: 'visible', 'hidden' (covered or locked) or 'overview'
 // (Activities or Show Apps, which show NEURON live: it runs, but takes no pictures).
@@ -44,7 +103,7 @@ let wallpaperTimer = null;
 let wallpaperDue = 0;
 let wallpaperRevision = 0;
 let wallpaperPending = false; // a picture is due, but NEURON was not on screen or its home not clear
-let homeBusy = true; // the ring, a panel or the search is open on the home (preload homeClear)
+let homeBusy = true; // Home is occupied by the Master Window, search or their transition.
 let look = null; // 'light' or 'dark', as the page last said (preload themeChanged)
 let scene = null; // the page's current screen (see preload sceneChanged)
 let hangTimer = null;
@@ -144,13 +203,24 @@ if (!app.requestSingleInstanceLock()) {
     log(`child process gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`);
   });
 
+  ipcMain.on('neuron:master', (event, command) => {
+    if (event.sender !== appView?.webContents) return;
+    if (command === 'open') openMaster();
+    else if (command === 'close') returnHome();
+    else if (command === 'minimize') masterWindow?.minimize();
+    else if (command === 'maximize' && masterWindow) {
+      if (masterWindow.isMaximized()) masterWindow.unmaximize();
+      else masterWindow.maximize();
+    }
+  });
   ipcMain.on('neuron:lock', () => openDetached('loginctl', ['lock-session']));
   ipcMain.on('neuron:scene', (_event, name) => {
     wallpaperRevision++;
     scene = String(name);
+    if (scene !== 'dash') returnHome();
     scheduleWallpaper(WALLPAPER_SCENE_DELAY_MS);
   });
-  // The wallpaper never shows the ring, a panel or the search: it waits for a clear home.
+  // Capture wallpaper only once Home is clear again.
   ipcMain.on('neuron:home-clear', (_event, clear) => {
     if (homeBusy !== !clear) wallpaperRevision++;
     homeBusy = !clear;
@@ -160,7 +230,7 @@ if (!app.requestSingleInstanceLock()) {
   // already there (not in desktop mode, or after a reload) says so at once; in desktop mode
   // the window first appears when the start-up screen is ready (createWindow).
   ipcMain.on('neuron:ready', () => {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) mainWindow.webContents.send('neuron:shown');
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) appView.webContents.send('neuron:shown');
   });
   // The look on screen, said at start and on every change (Settings, or the computer's own light
   // or dark setting while System is chosen): the window's own colour and the start-up picture
@@ -178,6 +248,7 @@ if (!app.requestSingleInstanceLock()) {
     if (changed) wallpaperRevision++;
     look = theme;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(LOOK_COLOURS[look]);
+    masterWindow?.setBackgroundColor(LOOK_COLOURS[look]);
     if (!isDesktopMode) return;
     try {
       showStartupColour(DATA_DIR, plainPicture(LOOK_COLOURS[look]));
@@ -243,13 +314,15 @@ function createWindow() {
     backgroundColor,
   };
 
-  mainWindow = new BrowserWindow({
+  mainWindow = new BaseWindow({
     ...(isDesktopMode ? desktopOptions : devOptions),
     // GNOME rounds the workspace preview itself. The full-monitor surface
     // must also cover the corner pixels when another window is minimized.
     roundedCorners: false,
     title: 'NEURON',
     icon: path.join(__dirname, 'assets', 'icon.png'),
+  });
+  appView = new WebContentsView({
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -259,9 +332,17 @@ function createWindow() {
     },
   });
 
-  const contents = mainWindow.webContents;
+  attachView(mainWindow);
+  mainWindow.on('resize', () => { if (!masterWindow) fitView(mainWindow); });
+  const contents = appView.webContents;
+  mainWindow.on('closed', () => {
+    if (masterWindow && !masterWindow.isDestroyed()) masterWindow.destroy();
+    if (!contents.isDestroyed()) contents.close();
+    mainWindow = null;
+  });
   contents.on('context-menu', (_event, params) => showContextMenu(params));
   contents.on('did-start-loading', () => {
+    returnHome();
     wallpaperRevision++;
     scene = null;
     homeBusy = true;
@@ -271,26 +352,25 @@ function createWindow() {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   if (isDesktopMode) {
-    // Shown once the first frame is painted AND the page says its start-up screen is in
-    // place; the page then comes up softly on the plain start-up picture behind it.
-    let painted = false;
+    // Wait for the document to load and the React startup screen to mount.
+    let loaded = false;
     let pageReady = false;
     let shown = false;
     const show = () => {
-      if (shown || mainWindow.isDestroyed()) return;
+      if (shown || !mainWindow || mainWindow.isDestroyed()) return;
       shown = true;
       fitToScreen();
       mainWindow.show();
-      mainWindow.webContents.send('neuron:shown');
+      appView.webContents.send('neuron:shown');
       scheduleWallpaper(WALLPAPER_FIRST_DELAY_MS);
     };
-    mainWindow.once('ready-to-show', () => {
-      painted = true;
+    contents.once('did-finish-load', () => {
+      loaded = true;
       if (pageReady) show();
     });
     ipcMain.once('neuron:ready', () => {
       pageReady = true;
-      if (painted) show();
+      if (loaded) show();
     });
     setTimeout(show, WINDOW_SHOW_FALLBACK_MS);
     // No close button and no Alt+F4: NEURON stays until the extension is disabled.
@@ -299,7 +379,7 @@ function createWindow() {
     });
     contents.on('render-process-gone', (_event, details) => onRendererGone(details));
     // Page frozen for too long: kill it, which triggers the reload above.
-    mainWindow.on('unresponsive', () => {
+    contents.on('unresponsive', () => {
       log('page is not responding');
       clearTimeout(hangTimer);
       hangTimer = setTimeout(() => {
@@ -307,20 +387,21 @@ function createWindow() {
         contents.forcefullyCrashRenderer();
       }, HANG_RELOAD_MS);
     });
-    mainWindow.on('responsive', () => clearTimeout(hangTimer));
+    contents.on('responsive', () => clearTimeout(hangTimer));
   }
 
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   if (devServerUrl) {
-    mainWindow.loadURL(devServerUrl);
+    contents.loadURL(devServerUrl);
   } else {
-    mainWindow.loadFile(path.join(__dirname, 'renderer-dist', 'index.html'));
+    contents.loadFile(path.join(__dirname, 'renderer-dist', 'index.html'));
   }
 }
 
 function onRendererGone(details) {
   log(`page process gone: reason=${details.reason} exitCode=${details.exitCode}`);
   if (!mainWindow || mainWindow.isDestroyed() || allowQuit) return;
+  returnHome();
   const now = Date.now();
   rendererCrashes = rendererCrashes.filter((t) => now - t < RENDERER_CRASH_WINDOW_MS);
   rendererCrashes.push(now);
@@ -331,7 +412,7 @@ function onRendererGone(details) {
     app.exit(1);
     return;
   }
-  mainWindow.reload();
+  appView.webContents.reload();
 }
 
 // ---- visibility: pause animations while NEURON is completely covered --------------
@@ -364,7 +445,7 @@ function watchVisibility() {
 
 function sendVisibility() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('neuron:visibility', visibility === 'hidden' ? 'hidden' : 'visible');
+  appView.webContents.send('neuron:visibility', (masterWindow ? masterWindow.isMinimized() : visibility === 'hidden') ? 'hidden' : 'visible');
 }
 
 // ---- wallpaper: a picture of NEURON's screen, also the lock screen's (blurred) -----
@@ -383,7 +464,7 @@ function scheduleWallpaper(delayMs) {
 
 async function saveWallpaper() {
   if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || allowQuit) return;
-  if (visibility !== 'visible' || (scene === 'dash' && homeBusy)) {
+  if (masterWindow || visibility !== 'visible' || (scene === 'dash' && homeBusy)) {
     wallpaperPending = true; // taken once NEURON is back on screen and its home is clear
     return;
   }
@@ -396,7 +477,7 @@ async function saveWallpaper() {
       return;
     }
     const revision = wallpaperRevision;
-    const image = await mainWindow.webContents.capturePage();
+    const image = await appView.webContents.capturePage();
     // Discard a frame taken across a window, menu, scene or theme transition.
     if (revision !== wallpaperRevision) {
       wallpaperPending = true;
@@ -444,10 +525,11 @@ function showContextMenu(params) {
       { role: 'paste' },
       { type: 'separator' },
       { role: 'selectAll' },
-    ]).popup({ window: mainWindow });
+    ]).popup({ window: masterWindow ?? mainWindow });
     return;
   }
 
+  if (masterWindow) return;
   const desktopDir = app.getPath('desktop');
   Menu.buildFromTemplate([
     { label: 'Display Settings', click: () => openDetached('gnome-control-center', ['display']) },
@@ -455,5 +537,5 @@ function showContextMenu(params) {
     { type: 'separator' },
     { label: 'Open in Terminal', click: () => openDetached('xdg-terminal-exec', [], { cwd: desktopDir }) },
     { label: 'Show Desktop in Files', click: () => shell.openPath(desktopDir) },
-  ]).popup({ window: mainWindow });
+  ]).popup({ window: masterWindow ?? mainWindow });
 }

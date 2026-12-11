@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
 import '../src/look.dart';
-import '../src/slate_scaffold.dart';
+import 'master_window.dart';
 import '../src/session.dart';
 import '../src/store.dart';
 import 'devices_screen.dart';
@@ -162,25 +162,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final activity = snapshot?['activity'] as List?;
     final approvals = _offline || _keyUnavailable ? const [] : (snapshot?['approvals'] as List? ?? const []);
     final via = snapshot?['via'] as String?;
-    return SlateScaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('NEURON', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1)),
-          Text(_session.paired.hubName, style: TextStyle(fontSize: 13, color: context.look.onBackdrop)),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Devices',
-            icon: const Icon(Icons.devices_other),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => DevicesScreen(session: _session, onUnpaired: widget.onUnpaired),
-            )),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+    return MobileMaster(
+      session:_session, store:widget.store, refresh:_refresh, onUnpaired:widget.onUnpaired, onPending:widget.onPending,
+      devices:()=>Navigator.of(context).push(MaterialPageRoute(
+        builder:(_)=>DevicesScreen(session:_session,onUnpaired:widget.onUnpaired))),
+      system:system==null?null:_HubCard(system), activity:activity==null?null:_ActivityCard(activity),status:system,
+      approvalCount: approvals.length,
+      notices:[
           if (_keyUnavailable) ...[
             const Notice('The phone’s sign-in key is unavailable. Unlock the phone and try again.', problem: true),
             OutlinedButton(onPressed: _refresh, child: const Text('Try again')),
@@ -194,11 +182,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Notice('Connected at $via, ${isVpnAddress(via) ? 'through Tailscale' : 'on the home network'}.', icon: Icons.cloud_done),
           if (_problem != null) ...[const SizedBox(height: 10), Notice(_problem!, problem: true)],
           for (final device in approvals) ...[const SizedBox(height: 12), _Approval(device as Map, decide: _decide)],
-          if (system != null) ...[const SectionTitle('Hub'), _HubCard(system)],
-          if (activity != null) ...[const SectionTitle('Activity'), _ActivityCard(activity)],
-          if (snapshot == null && !_offline && !_keyUnavailable && _problem == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
-        ]),
-      ),
+          if (snapshot == null && !_offline && !_keyUnavailable && _problem == null) const Center(child:CircularProgressIndicator()),
+      ],
     );
   }
 }

@@ -5,13 +5,15 @@ import posterUrl from '../../assets/avatar/neuron-v3.webp'
 import {hardwareWebGL} from '../lib/webgl'
 
 // Home owns the menu. The avatar owns its clips and can finish loading after the menu opens.
-export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visible:boolean;toggle:(byKeyboard:boolean)=>void}){
+export default function DesktopAvatar({open,disabled,activate,onIdle,visible}:{open:boolean;disabled:boolean;visible:boolean;activate:()=>void;onIdle:()=>void}){
   const host=useRef<HTMLSpanElement>(null)
   const viewer=useRef<ModelViewerElement|null>(null)
   const posterPixels=useRef<ImageData|null>(null)
   const pointer=useRef<{x:number;y:number}|null>(null)
   const desired=useRef(open)
   const sync=useRef<()=>void>(()=>{})
+
+  const reportIdle=useEffectEvent(onIdle)
 
   function readPoster(image:HTMLImageElement){
     const canvas=document.createElement('canvas')
@@ -37,14 +39,14 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
   }
   const refreshAfterSwap=useEffectEvent(refreshHover)
   function click(e:React.MouseEvent<HTMLButtonElement>){
-    if(e.detail===0){toggle(true);return}
-    // Empty space behaves like the backdrop: it can dismiss an open menu.
-    if(open||hitsAvatar(e.clientX,e.clientY))toggle(false)
+    if(!disabled&&(e.detail===0||hitsAvatar(e.clientX,e.clientY)))activate()
   }
 
   useEffect(()=>{
     desired.current=open
+    if(open){pointer.current=null;host.current?.parentElement?.classList.remove('over-avatar')}
     sync.current()
+    if(!open && !viewer.current)reportIdle()
   },[open])
 
   useEffect(()=>{
@@ -58,7 +60,7 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
     let clip:'Idle'|'Transform'|'Active'|'Return'='Idle'
     const transition=()=>clip==='Transform'||clip==='Return'
     const blocked=()=>root.classList.contains('neuron-paused')||document.hidden||
-      (!desired.current&&root.classList.contains('neuron-idle'))
+      (clip==='Idle'&&root.classList.contains('neuron-idle'))
     const play=()=>view!.play({repetitions:transition()?1:Infinity,pingpong:false})
 
     function select(next:typeof clip){
@@ -77,6 +79,7 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
       if(motion.matches){
         select(target?'Active':'Idle')
         view.pause()
+        if(!target)reportIdle()
         return
       }
       if(transition()){
@@ -85,7 +88,8 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
       }else if((clip==='Active')!==target){
         select(target?'Transform':'Return')
       }
-      if(blocked())view.pause()
+      if(clip==='Idle'&&!target)reportIdle()
+      if(blocked() || (clip==='Active' && target))view.pause()
       else if(view.paused)play()
     }
     function settled(){
@@ -126,6 +130,7 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
       cancelAnimationFrame(revealFrame)
       revealFrame=0
       viewer.current=null
+      if(!desired.current&&!disposed)reportIdle()
       container.classList.remove('ready')
       refreshAfterSwap()
     }
@@ -173,10 +178,10 @@ export default function DesktopAvatar({open,toggle,visible}:{open:boolean;visibl
       failed()
     }
   },[visible])
-  return <button className={'holo'+(open?' open':'')} onClick={click}
+  return <button className={'holo'+(open?' open':'')} disabled={disabled} onClick={click}
     onPointerMove={e=>{pointer.current=e.pointerType==='touch'?null:{x:e.clientX,y:e.clientY};refreshHover()}}
     onPointerLeave={()=>{pointer.current=null;refreshHover()}}
-    aria-haspopup="menu" aria-expanded={open} aria-label={open?'Close the NEURON menu':'Open the NEURON menu'}>
+    aria-expanded={open} aria-label="Open Master Window">
     <span ref={host} className="desktop-avatar" aria-hidden="true">
       <img src={posterUrl} alt="" draggable={false} onLoad={e=>readPoster(e.currentTarget)}/>
     </span>

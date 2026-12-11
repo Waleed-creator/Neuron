@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
                     "publicKey" -> result.success(DeviceKey.publicKey())
                     "sign" -> result.success(DeviceKey.sign(call.argument<ByteArray>("data")!!))
                     "deleteKey" -> result.success(DeviceKey.delete())
+                    "version" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
                     "name" -> result.success("${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}")
                     else -> result.notImplemented()
                 }

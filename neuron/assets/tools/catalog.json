@@ -1,0 +1,4 @@
+[
+  {"format":1,"id":"backup-summary","name":"Backup Summary","description":"Check the latest backup and how many copies the Hub keeps.","category":"Productivity","featured":true,"version":1,"fields":["lastBackup","backupsKept"]},
+  {"format":1,"id":"runtime-inspector","name":"Runtime Inspector","description":"Inspect the Hub version, database schema and uptime.","category":"Development","version":1,"fields":["version","schema","uptime"]}
+]

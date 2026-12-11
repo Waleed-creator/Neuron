@@ -14,6 +14,8 @@ declare global {
       sceneChanged(scene: string): void
       ready(): void
       onShown(callback: () => void): void
+      master(command: 'open'|'close'|'minimize'|'maximize'): void
+      onMasterClosed(callback: () => void): () => void
       lockScreen(): void
       homeClear(clear: boolean): void
       themeChanged(theme: string, choice: string): void

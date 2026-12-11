@@ -76,7 +76,12 @@ const Activity = Type.Object({
 });
 
 // The desktop's API, on the core's Unix socket (buildServer).
+const extensions = { response: answers({ 200: Type.Object({ extensions: Type.Array(Type.Object({
+  format: Type.Integer(), id: Type.String(), name: Type.String(), description: Type.String(),
+  category: Type.String(), featured: Type.Optional(Type.Boolean()), version: Type.Integer(), fields: Type.Array(Type.String()),
+})) }) }) };
 export const desktop = {
+  extensions,
   health: { response: answers({ 200: Type.Object({ status: Type.Literal('ok'), ...status }) }) },
   household: { response: answers({ 200: Type.Object({ setUp: Type.Boolean() }) }) },
   setup: {
@@ -105,6 +110,7 @@ export const desktop = {
 
 // The phones' API, on the home network and the family VPN (buildDeviceServer).
 export const phone = {
+  extensions,
   health: { response: answers({ 200: Type.Object({ status: Type.Literal('ok'), hub: Type.String() }) }) },
   pair: {
     body: body({ code: text(64), name: text(64), platform: Type.Literal('android'), publicKey: text(256) }),

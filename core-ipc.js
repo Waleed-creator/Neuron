@@ -127,6 +127,7 @@ function createCoreIpc({ sessionFile, log, attempts = 10, intervalMs = 1000 }) {
     ipcMain.handle('core:newRecoveryKey', (_event, input) => signedInCall('/v1/auth/recovery-key', pick(input, ['password'])));
     ipcMain.handle('core:confirmRecoveryKey', () => signedInCall('/v1/auth/recovery-key/confirm'));
     // The home's panels.
+    ipcMain.handle('core:extensions', () => signedInCall('/v1/extensions', undefined, 'GET'));
     ipcMain.handle('core:system', () => signedInCall('/v1/system', undefined, 'GET'));
     ipcMain.handle('core:activity', () => signedInCall('/v1/activity', undefined, 'GET'));
     // The monthly restore test: the recovery key opens the newest backup (owner only).

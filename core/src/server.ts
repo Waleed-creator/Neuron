@@ -1,3 +1,4 @@
+import {extensionCatalog} from './extensions';
 import http from 'node:http';
 import https from 'node:https';
 import type { DatabaseSync } from 'node:sqlite';
@@ -273,6 +274,7 @@ export function buildServer({
     ended: endOtherSessions(db, currentUser(req), bearer(req)!),
   }));
 
+  app.get('/v1/extensions', { preHandler: signedIn, schema: desktop.extensions }, () => extensionCatalog());
   app.get('/v1/system', { preHandler: signedIn, schema: desktop.system }, async () => systemInfo(db, backupDir, status()));
 
   app.get('/v1/activity', { preHandler: signedIn, schema: desktop.activity }, async (req, reply) => sendActivity(db, currentUser(req), reply));
@@ -444,6 +446,7 @@ export function buildDeviceServer({
   app.get('/v1/devices/me', { preHandler: deviceSignedIn, schema: phone.me }, async (req) => ({ device: current(req).device, user: current(req).user }));
 
   // With the Hub's addresses now, so a phone keeps up when DHCP or the VPN changes them.
+  app.get('/v1/extensions', { preHandler: deviceSignedIn, schema: phone.extensions }, () => extensionCatalog());
   app.get('/v1/system', { preHandler: deviceSignedIn, schema: phone.system }, async () => ({
     ...systemInfo(db, backupDir, coreStatus(db, version, startedAt)),
     addresses: addresses(),

@@ -20,11 +20,19 @@ contextBridge.exposeInMainWorld('neuron', {
   onShown(callback) {
     ipcRenderer.once('neuron:shown', () => callback());
   },
+  master(command) {
+    ipcRenderer.send('neuron:master', command);
+  },
+  onMasterClosed(callback) {
+    const handler = () => callback();
+    ipcRenderer.on('neuron:master-closed', handler);
+    return () => ipcRenderer.removeListener('neuron:master-closed', handler);
+  },
   // Locks the screen (GNOME's lock screen).
   lockScreen() {
     ipcRenderer.send('neuron:lock');
   },
-  // Whether the home is clear (no ring, panel or search open): the wallpaper waits for it.
+  // The wallpaper waits for Home to be clear, including the return animation.
   homeClear(clear) {
     ipcRenderer.send('neuron:home-clear', Boolean(clear));
   },
@@ -41,6 +49,7 @@ contextBridge.exposeInMainWorld('neuron', {
     recover: (input) => ipcRenderer.invoke('core:recover', input),
     newRecoveryKey: (input) => ipcRenderer.invoke('core:newRecoveryKey', input),
     confirmRecoveryKey: () => ipcRenderer.invoke('core:confirmRecoveryKey'),
+    extensions: () => ipcRenderer.invoke('core:extensions'),
     system: () => ipcRenderer.invoke('core:system'),
     activity: () => ipcRenderer.invoke('core:activity'),
     testBackup: (input) => ipcRenderer.invoke('core:testBackup', input),

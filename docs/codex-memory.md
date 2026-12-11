@@ -2,7 +2,7 @@
 
 ## Baseline
 
-Release baseline on 2026-12-11: `e8da761` (1.8.9, Android build 10). Ubuntu and the connected OPPO both reported 1.8.9 after installation.
+Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-commit check on 2026-12-12, Ubuntu and the connected OPPO still reported 1.8.9 (Android build 10, release commit `e8da761`).
 
 ## Adding features
 
@@ -16,7 +16,9 @@ Release baseline on 2026-12-11: `e8da761` (1.8.9, Android build 10). Ubuntu and 
 | Area | Start here |
 | --- | --- |
 | Desktop startup, session, windows, wallpaper | `main.js`, `preload.js`, `src/App.tsx`, `gnome-extension/neuron-desktop@neuron/extension.js` |
-| Home, avatar, theme, command panels | `src/screens/Home.tsx`, `src/components/DesktopAvatar.tsx`, `src/components/HomeGrid.tsx`, `src/lib/theme.ts`, `src/styles.css`, `src/home/modules.tsx` |
+| Home, avatar, theme | `src/screens/Home.tsx`, `src/components/DesktopAvatar.tsx`, `src/components/HomeGrid.tsx`, `src/lib/theme.ts`, `src/styles.css` |
+| Master Window and tools | `src/home/MasterWindow.tsx`, `src/home/modules.tsx`, `src/home/features/`, `neuron/lib/screens/master_window.dart` |
+| Extension descriptors and catalog | `neuron/assets/tools/catalog.json`, `shared/extensions.ts`, `core/src/extensions.ts`, `neuron/lib/src/tool_library.dart` |
 | Desktop to Hub | `core-ipc.js`, `core-client.js`, `core/src/api.ts`, `core/src/server.ts` |
 | Owner login, recovery, device pairing, backups | `core/src/auth.ts`, `devices.ts`, `backup.ts`, `backup-key.ts` in the same directory. Core uses SQLite and runs as the user's `neuron-core.service`. |
 | Android | `neuron/lib/main.dart`, `neuron/lib/screens/`, `neuron/lib/src/look.dart`. Phone pairs by QR, remembers Hub addresses, and can show a cached Home snapshot offline. |
@@ -26,7 +28,24 @@ Release baseline on 2026-12-11: `e8da761` (1.8.9, Android build 10). Ubuntu and 
 - Desktop and Android share the robot app icon, fonts and muted slate Light/Dark palette. The desktop follows System when selected. Use the app icon wherever the orb served as a logo, including Welcome and sign-in.
 - Android native launch starts with a plain theme background. The in-app loading screen uses avatar artwork. Desktop Home uses the live `assets/avatar/neuron-v3.glb` with Dark and Light materials. A still poster covers startup and is the fallback without accelerated WebGL.
 - Desktop Home uses a grid with movement near the avatar. Keep the head upright, both eyes visually matched and hover light subtle. The whole avatar floats six pixels vertically over five seconds. Reduced motion keeps it still.
-- Keep room above and below the centered avatar at different window sizes. Opening the command ring preserves avatar size. Clicking the face plays Transform → Active, closing plays Return → Idle. Clicking empty space leaves a closed ring closed. Rapid reversal should continue from the current pose.
+- Keep room above and below the centered avatar at different window sizes. Clicking the face opens the Master Window with Transform. The same avatar docks at the upper left in Active. Closing returns it to the center with Return → Idle. Home input resumes once both the pose and the movement have settled.
+
+## Master Window (1.9.0)
+
+- Electron moves the existing `WebContentsView` between the desktop and one ordinary, initially maximized window. GNOME must leave the Master Window movable and resizable. Minimize preserves its state. Only clear Home may be captured for wallpaper. Android moves the themed avatar artwork into the header and uses the same four destinations.
+- My Tools holds Devices, System and Activity where permitted. Desktop Settings, Security, Lock and Sign out live in the account menu. Desktop features load independently. Explore searches the catalog, Manage controls each installed extension and About shows the app version.
+- Version 1 descriptors display selected Hub status fields. Backup Summary and Runtime Inspector ship with the app. A compatible higher-version descriptor in the Hub's `extensions/<id>.json` is available to signed-in clients through `GET /v1/extensions`. Install, enable and update choices are local to each client. Older Hubs fall back to the bundled catalog. Desktop shortcuts operate while NEURON has focus.
+- The Master Window replaces the seven avatar buttons and their separate panels. Use `e2e/signin/main.js` for desktop input and wallpaper regressions, `e2e/gnome/session.sh` for native window behaviour and `neuron/test/hub_screen_failures_test.dart` for Android navigation and extension regressions.
+
+| 1.9.0 symptom | Cause and fix |
+| --- | --- |
+| First desktop Dark open had a 66.6 ms frame gap. | A GPU trace showed My Tools being painted for the first time during Transform. Prepare it offscreen while Home is idle, keep it inert, reuse compositor layers and skip redundant grid resizes. |
+| Closing after idle could leave the avatar unclickable. | A native close sends no input to reset the idle timer. Pause the looping Idle pose only. Verify Return restores focus after an idle close and accepts another click after closing mid-Transform. |
+| First Android Dark open and close stuttered. | Prepare the layout after the first Home paint, reveal it by clipping, animate a fixed-size avatar and use the Material ripple press effect. During Return, consume Back and keep avatar taps disabled. |
+| An available extension update could disappear during refresh, and a removed pin could reappear after reinstall. | Keep the last catalog visible until the Hub replies. Store each extension's pin with its installation, preserve it across disable/update and clear it on reinstall. Continue reading legacy pins. |
+
+- Physical OPPO CPH2219, isolated release-mode UI fixture, synthetic data, 4 opens and 4 closes in each theme per run. Before fixes the first Dark open/close showed 66.7/116.2 ms gaps. In two fresh installs starting in opposite themes, the largest interval between successive Flutter frame starts was 17.4 ms across 32 transitions. These are animation intervals; first visible response is a separate measurement. Test package removed, production package still 1.8.9.
+- Final validation: 129 unit, 127 Electron, 23 GNOME and 39 Flutter checks passed, plus lint, typecheck, Flutter analysis and debug APK build. At 1366×768, two fresh offscreen desktop profiles in opposite theme order (16 opens total) measured maximum gaps of 33.4 ms Dark and 16.8 ms Light. This excludes native compositor handoff; isolated GNOME verified native maximize/move/resize/minimize/close/reopen. Splash to 3D had zero blank samples in Light (133) and Dark (148).
 
 ## Regressions and fixes
 
@@ -57,3 +76,7 @@ Release baseline on 2026-12-11: `e8da761` (1.8.9, Android build 10). Ubuntu and 
 - Verification on 2026-12-11: 128 unit, 129 Electron, 24 GNOME and 37 Flutter checks passed, plus 10 VM power cuts. The OPPO test app was removed after six cold-start/theme-switch runs.
 
 - Packaged desktop 1.8.9 (amd64) and Android 1.8.9+10 under `release/1.8.9/`. APT simulated the upgrade from 1.8.8. The universal APK passed signature and archive verification, and its signer matched the APK installed on the OPPO. Installation is manual.
+
+## Release 1.9.0
+
+- Packaged the Master Window and extension library for Ubuntu amd64 and Android (build 11) under `release/1.9.0/`. APT simulated the desktop upgrade from 1.8.9 and the Hub extracted from the DEB reported healthy at 1.9.0. The universal release APK passed archive and signature verification and matched the signer installed on the OPPO (1.8.9, build 10). Both installers were handed to Waleed for manual installation.

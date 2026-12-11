@@ -126,5 +126,60 @@ js 'Main.overview.show()' >/dev/null; sleep 1.5
 check "$(js "$LIVE" | grep -q '"visible":true' && echo true)" 'turning it on again brings them back'
 js 'Main.overview.hide()' >/dev/null; sleep 1
 
+# Sign into this isolated test profile, then drive the native window in the test compositor.
+js 'Main.extensionManager.disableExtension("neuron-desktop@neuron")' >/dev/null
+sleep 1
+python3 - "$WORK" <<'PYTEST'
+import http.client, json, os, pathlib, socket, sys
+work = pathlib.Path(sys.argv[1])
+class Core(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+        self.sock.connect(str(work/'rt/neuron/core.sock'))
+def post(url, body, headers):
+    conn=Core('localhost')
+    conn.request('POST',url,json.dumps(body),{'Content-Type':'application/json',**headers})
+    reply=conn.getresponse()
+    data=reply.read()
+    assert reply.status in (200,201,204), reply.status
+    return json.loads(data) if data else {}
+token=post('/v1/household/setup',{'name':'Master Test','username':'master-test','password':'temporary test password'}, {})['token']
+post('/v1/auth/recovery-key/confirm',{}, {'Authorization':'Bearer '+token})
+session=work/'cfg/neuron/session'
+session.write_text(token)
+os.chmod(session,0o600)
+PYTEST
+printf '%s\n' '--remote-debugging-port=0' >> "$WORK/cfg/neuron/desktop-command"
+js 'Main.extensionManager.enableExtension("neuron-desktop@neuron")' >/dev/null
+wait_for '[ "$(js "global.get_window_actors().filter(a=>a.meta_window.get_window_type()===1).length")" = 1 ]'
+sleep 5
+MASTER="global.get_window_actors().map(a=>a.meta_window).find(w=>w.get_title()==='NEURON Master Window')"
+click_avatar() {
+  js 'Main.overview.hide()' >/dev/null
+  node "$REPO/e2e/gnome/renderer.mjs"
+}
+click_avatar
+if wait_for '[ "$(js "Boolean($MASTER)")" = true ]'; then
+  check "$(js "($MASTER).get_window_type() === 0 && ($MASTER).is_maximized()")" 'the master opens as a maximized ordinary window'
+  js "($MASTER).unmaximize()" >/dev/null
+  sleep .5
+  js "($MASTER).move_resize_frame(true,75,95,800,560)" >/dev/null
+  check "$(wait_for '[ "$(js "($MASTER).get_frame_rect().width")" = 800 ]' && echo true)" 'the master restores, moves and resizes'
+  js "($MASTER).minimize()" >/dev/null
+  sleep .5
+  # A second avatar activation must be rejected while the same renderer is minimized.
+  if click_avatar 2>/dev/null; then check false 'the minimized master blocks Home input'; fi
+  check "$(js "global.get_window_actors().filter(a=>a.meta_window.get_title() === 'NEURON Master Window').length === 1 && ($MASTER).minimized")" 'minimizing leaves one master and the avatar cannot reopen it'
+  js "($MASTER).unminimize(); ($MASTER).delete(global.get_current_time())" >/dev/null
+  check "$(wait_for '[ "$(js "Boolean($MASTER)")" = false ]' && echo true)" 'closing the native master returns to Home'
+  sleep 2
+  click_avatar
+  check "$(wait_for '[ "$(js "Boolean($MASTER)")" = true ]' && echo true)" 'Home accepts a new click after Return'
+else
+  shot failed-master
+  js "global.get_window_actors().map(a=>[a.meta_window.get_title(),a.meta_window.get_window_type()])"
+  check false 'the native master opens from the signed-in avatar'
+fi
+
 grep -E "JS ERROR|NEURON Desktop: (cannot|launch failed)" "$WORK/shell.log" > "$WORK/errors.log"
 check "$([ ! -s "$WORK/errors.log" ] && echo true)" 'GNOME Shell logged no error from the extension'

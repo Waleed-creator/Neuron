@@ -5,5 +5,5 @@ export default defineConfig({
   base:'./',
   plugins:[react()],
   build:{outDir:'renderer-dist'},
-  test:{globalSetup:['core/test/global-setup.ts']},
+  test:{maxWorkers:2,globalSetup:['core/test/global-setup.ts']},
 })

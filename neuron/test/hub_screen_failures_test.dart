@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:neuron/screens/devices_screen.dart';
 import 'package:neuron/screens/home_screen.dart';
+import 'package:neuron/screens/waiting_screen.dart';
 import 'package:neuron/src/hub.dart';
 import 'package:neuron/src/look.dart';
 import 'package:neuron/src/session.dart';
@@ -25,6 +26,10 @@ class _TestSession extends Fake implements Session {
   @override
   final hub = Hub(addresses: [], port: 1, fingerprint: 'test');
   bool removed = false;
+  bool keyUnavailable = false;
+
+  @override
+  Future<void> signIn() async => throw HubUnreachable();
 
   @override
   Paired? learnAddresses(Object? fromHub) => null;
@@ -33,6 +38,7 @@ class _TestSession extends Fake implements Session {
   Future<dynamic> call(String method, String path, {Object? body}) async {
     switch (path) {
       case '/v1/system':
+        if (keyUnavailable) throw PlatformException(code: 'keystore_unavailable');
         return {'version': 'test-version', 'uptimeSeconds': 5, 'backups': {'count': 0}};
       case '/v1/activity':
         return {'entries': []};
@@ -52,6 +58,40 @@ class _TestSession extends Fake implements Session {
 }
 
 void main() {
+  testWidgets('temporary sign-in key failure can be retried without pairing again', (tester) async {
+    final session = _TestSession()..keyUnavailable = true;
+    await tester.pumpWidget(MaterialApp(theme: neuronTheme(darkLook), home: HomeScreen(
+      session: session, store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) => fail('pairing lost'),
+    )));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('sign-in key is unavailable'), findsOneWidget);
+    session.keyUnavailable = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(find.text('test-version'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  for (final look in [lightLook, darkLook]) {
+    testWidgets('waiting in landscape with large text on ${look.brightness.name}', (tester) async {
+      tester.view.physicalSize = const Size(720, 320);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(theme: neuronTheme(look),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)), child: child!),
+        home: WaitingScreen(session: _TestSession(), onUnpaired: (_) {}, onApproved: () {}),
+      ));
+      await tester.pump();
+      final notice = find.textContaining("Can't reach the Hub");
+      await tester.ensureVisible(notice);
+      expect(notice.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('live Hub data remains visible when the offline cache cannot be read or written', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: neuronTheme(darkLook), home: HomeScreen(
       session: _TestSession(), store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) {},

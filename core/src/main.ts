@@ -7,6 +7,7 @@ import { Writable } from 'node:stream';
 import type { FastifyBaseLogger } from 'fastify';
 import { chooseBackupDir, restoreBackup, startBackupSchedule } from './backup';
 import { isLockedBackup } from './backup-key';
+import { lockDataFiles } from './restore-files';
 import { databasePath, dataDir, localBackupDir, socketPath } from './config';
 import { openDatabase } from './db';
 import { networkNeeded } from './devices';
@@ -42,6 +43,7 @@ async function serve(): Promise<void> {
   fs.rmSync(socket, { force: true });
 
   // Opened only once this core owns the socket, so a second core never touches the data.
+  const guard = lockDataFiles(databasePath());
   const db = openDatabase(databasePath());
   const startedAt = Date.now();
   // NEURON_HUB_PORT and NEURON_HUB_HOST (tests: port 0, 127.0.0.1) and NEURON_CORE_LINGER=0
@@ -70,10 +72,10 @@ async function serve(): Promise<void> {
     if (stopping) return;
     stopping = true;
     app.log.info({ signal }, 'stopping');
-    stopBackups();
-    await network.close();
+    await Promise.all([stopBackups(), network.close()]);
     await app.close();
     db.close();
+    guard.close();
     fs.rmSync(socket, { force: true });
     process.exit(0);
   };
@@ -124,11 +126,13 @@ async function restore(backupFile: string | undefined): Promise<void> {
 // one on (the running core reads the setting before each backup).
 async function setBackupDir(folder: string | undefined): Promise<void> {
   if (!folder) throw new Error('usage: neuron-core set-backup-dir <folder>');
+  const guard = lockDataFiles(databasePath());
   const db = openDatabase(databasePath());
   try {
     console.log(`Backups will go to ${chooseBackupDir(db, folder)}`);
   } finally {
     db.close();
+    guard.close();
   }
 }
 

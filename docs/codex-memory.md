@@ -39,4 +39,14 @@ On 2026-12-11, local and remote `main` matched at `964254d` (1.8.8). Ubuntu and 
 - Desktop checks live in `package.json` under `test`, `e2e` and `e2e:gnome`. Mobile checks run from `neuron/` with `flutter analyze` and `flutter test`. See `core/test/` for backup, recovery and API regressions.
 - For a release, bump `package.json`, the root versions in `package-lock.json` and `neuron/pubspec.yaml`. Increase the Android build number. From the root, run `npm run dist -- --x64 --config.directories.output=release/<version>` with the actual version.
 - From `neuron/`, run `flutter build apk --release`. At 1.8.8, using `--no-pub` after tests left a stale integration-test plugin registration. The normal release command regenerated it. Copy `build/app/outputs/flutter-apk/app-release.apk` beside the DEB as `neuron_<version>_android.apk`.
-- Packages are local under `release/<version>/` (Git-ignored). For 1.8.8, Ubuntu's simulated upgrade from 1.8.7 passed and the APK signer matched 1.8.7. The Android release build currently uses the project's debug signing configuration.
+- Packages are local under `release/<version>/` (Git-ignored). For 1.8.8, Ubuntu's simulated upgrade from 1.8.7 passed and the APK signer matched 1.8.7. That release used the local debug signer.
+
+## Fixes packaged in 1.8.9
+
+- Restore stages the database and Hub key before moving live files. A persisted rename journal and SQLite guard coordinate rollback on error or next core startup. Regression tests cover a blocked key destination, a failed rename and an interrupted restore. Manual backup tests now record file/directory read failures as the newest result. Shutdown also waits for a running scheduled backup.
+- Desktop remembers the explicit theme for startup. Older profiles can recover their last known colour from the plain boot picture. Isolated GNOME tests kept the wallpaper and renderer in agreement in both opposite-theme combinations.
+- Android splash swaps the decoded background, avatar and eyes together and preserves pulse progress. OPPO checks used a separate app ID with fresh pairing state. Home offers retry when Keystore is unavailable. Waiting for approval scrolls in landscape with enlarged text. Widget tests cover both themes and recovery.
+- Local Android upgrades keep the 1.8.8 signer. For distribution, Gradle can load the intended keystore from ignored `neuron/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Relative keystore paths start in `neuron/android/`. Verify the signer before publishing. A differently signed APK cannot directly replace existing installs without a compatible signing lineage.
+- Verification on 2026-12-11: 128 unit, 129 Electron, 24 GNOME and 37 Flutter checks passed, plus 10 VM power cuts. The OPPO test app was removed after six cold-start/theme-switch runs. The installed release remains 1.8.8.
+
+- Packaged desktop 1.8.9 (amd64) and Android 1.8.9+10 under `release/1.8.9/`. APT simulated the upgrade from 1.8.8. The universal APK passed signature and archive verification, and its signer matched the APK installed on the OPPO. Installation is manual.

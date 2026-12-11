@@ -18,10 +18,10 @@ let media:MediaQueryList|undefined
 const system=()=>(media??=matchMedia('(prefers-color-scheme: dark)'))
 
 function show(look:Look){
+  window.neuron?.themeChanged(look,savedChoice())
   if(document.documentElement.dataset.theme===look)return
   document.documentElement.dataset.theme=look
   dispatchEvent(new Event('neuron-theme'))
-  window.neuron?.themeChanged(look)
 }
 
 // The look is in place before the first frame, so NEURON never starts in the other one. The main
@@ -29,7 +29,7 @@ function show(look:Look){
 export function startTheme(){
   const look=lookFor(savedChoice(),system().matches)
   document.documentElement.dataset.theme=look
-  window.neuron?.themeChanged(look)
+  window.neuron?.themeChanged(look,savedChoice())
   system().addEventListener('change',()=>{if(savedChoice()==='system')show(lookFor('system',system().matches))})
 }
 

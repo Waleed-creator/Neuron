@@ -16,7 +16,7 @@ declare global {
       onShown(callback: () => void): void
       lockScreen(): void
       homeClear(clear: boolean): void
-      themeChanged(theme: string): void
+      themeChanged(theme: string, choice: string): void
       core: import('./core').CoreBridge
     }
   }

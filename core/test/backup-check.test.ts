@@ -101,6 +101,19 @@ describe('every backup is checked before it counts', () => {
 });
 
 describe('a restore test', ARGON2_TESTS, () => {
+  it('replaces an earlier pass when the newest file becomes unreadable', async () => {
+    const {db, backups} = hub();
+    const newest = await createBackup(db, backups);
+    const options = {actor: 'owner'};
+    expect((await testBackup(db, backups, '', options)).ok).toBe(true);
+    fs.unlinkSync(newest);
+    fs.mkdirSync(newest); // reading the entry as a file fails on Linux and Windows
+    const failed = await testBackup(db, backups, '', options);
+    expect(failed).toMatchObject({ok: false, file: path.basename(newest), problem: expect.any(String)});
+    expect(JSON.parse(getSetting(db, 'backup.test')!)).toEqual(failed);
+    expect(actions(db).at(-1)).toBe('backup test failed');
+  });
+
   it("opens the newest backup with the recovery key and checks it, leaving NEURON's data alone", async () => {
     const { dir, db, tls, backups } = hub();
     const key = await lock(db);

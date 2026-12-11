@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
@@ -30,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _every = Duration(seconds: 30);
   Map<String, dynamic>? _snapshot;
   bool _offline = false;
+  bool _keyUnavailable = false;
   String? _problem;
   Timer? _timer;
   Timer? _retry;
@@ -77,20 +79,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _guard(Future<void> Function() work, {bool quiet = false}) async {
     try {
       await work();
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() {
+        _keyUnavailable = true;
+        _problem = null;
+      });
     } on Unpaired catch (e) {
       if (mounted) widget.onUnpaired(e.message);
     } on HubUnreachable {
       if (!mounted) return;
-      if (quiet && ++_misses < 2) {
+      if (quiet && ++_misses < 2 && !_keyUnavailable) {
         _retry?.cancel();
         _retry = Timer(const Duration(seconds: 5), _refresh);
       } else if (mounted) {
-        setState(() => _offline = true);
+        setState(() {
+          _offline = true;
+          _keyUnavailable = false;
+        });
       }
     } on HubError catch (e) {
       if (!mounted) return;
       if (e.code == 'pending') return widget.onPending();
-      if (mounted) setState(() => _problem = e.message);
+      setState(() {
+        _keyUnavailable = false;
+        _problem = e.message;
+      });
     }
   }
 
@@ -118,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _misses = 0;
         setState(() {
           _snapshot = snapshot;
+          _keyUnavailable = false;
           _offline = false;
           _problem = null;
         });
@@ -145,7 +160,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final snapshot = _snapshot;
     final system = snapshot?['system'] as Map?;
     final activity = snapshot?['activity'] as List?;
-    final approvals = _offline ? const [] : (snapshot?['approvals'] as List? ?? const []);
+    final approvals = _offline || _keyUnavailable ? const [] : (snapshot?['approvals'] as List? ?? const []);
     final via = snapshot?['via'] as String?;
     return SlateScaffold(
       appBar: AppBar(
@@ -166,7 +181,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-          if (_offline)
+          if (_keyUnavailable) ...[
+            const Notice('The phone’s sign-in key is unavailable. Unlock the phone and try again.', problem: true),
+            OutlinedButton(onPressed: _refresh, child: const Text('Try again')),
+          ] else if (_offline)
             Notice(
               "Can't reach the Hub. ${snapshot == null ? 'Nothing to show yet.' : 'This is what it said at ${dayTime(snapshot['at'] as String)}.'}",
               problem: true,
@@ -178,7 +196,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           for (final device in approvals) ...[const SizedBox(height: 12), _Approval(device as Map, decide: _decide)],
           if (system != null) ...[const SectionTitle('Hub'), _HubCard(system)],
           if (activity != null) ...[const SectionTitle('Activity'), _ActivityCard(activity)],
-          if (snapshot == null && !_offline) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
+          if (snapshot == null && !_offline && !_keyUnavailable && _problem == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
         ]),
       ),
     );

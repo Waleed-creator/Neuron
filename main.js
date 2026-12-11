@@ -21,6 +21,7 @@ const WALLPAPER_FILE = path.join(DATA_DIR, 'desktop-background.jpg');
 // start-up picture GNOME shows before each login and while NEURON restarts (boot-pictures.js).
 const LOOK_COLOURS = { light: '#B9C5CA', dark: '#253942' };
 
+const THEME_CHOICE_FILE = path.join(app.getPath('userData'), 'theme-choice');
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'neuron.log');
 const LOG_MAX_BYTES = 1024 * 1024;
@@ -95,10 +96,11 @@ if (!app.requestSingleInstanceLock()) {
     log(`starting (${isDesktopMode ? 'desktop' : 'window'} mode, Electron ${process.versions.electron})`);
     Menu.setApplicationMenu(null);
     coreIpc.handleCoreRequests();
+    look = startupLook();
     if (isDesktopMode) {
       // Older releases could leave a capture of an account screen on disk.
       try {
-        writeFileAtomic(WALLPAPER_FILE, plainPicture(LOOK_COLOURS[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']));
+        writeFileAtomic(WALLPAPER_FILE, plainPicture(LOOK_COLOURS[look]));
       } catch (error) {
         log('could not reset the desktop picture:', error.message);
       }
@@ -163,8 +165,15 @@ if (!app.requestSingleInstanceLock()) {
   // The look on screen, said at start and on every change (Settings, or the computer's own light
   // or dark setting while System is chosen): the window's own colour and the start-up picture
   // follow it at once. After a change the wallpaper picture is taken again once the home is clear.
-  ipcMain.on('neuron:theme', (_event, theme) => {
+  ipcMain.on('neuron:theme', (_event, theme, choice) => {
     if (theme !== 'light' && theme !== 'dark') return;
+    if (choice === 'light' || choice === 'dark' || choice === 'system') {
+      try {
+        writeFileAtomic(THEME_CHOICE_FILE, choice);
+      } catch (error) {
+        log('could not save the startup theme:', error.message);
+      }
+    }
     const changed = look !== null && look !== theme;
     if (changed) wallpaperRevision++;
     look = theme;
@@ -180,6 +189,24 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 // ---- window ------------------------------------------------------------------
+
+function startupLook() {
+  const system = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  try {
+    const choice = fs.readFileSync(THEME_CHOICE_FILE, 'utf8');
+    return choice === 'light' || choice === 'dark' ? choice : system;
+  } catch {
+    // Older profiles kept only the last plain boot picture. Match a known solid
+    // colour rather than reusing a screenshot as the lock-screen wallpaper.
+    try {
+      const last = fs.readFileSync(path.join(DATA_DIR, 'boot-background.jpg'));
+      for (const theme of ['light', 'dark']) {
+        if (last.equals(plainPicture(LOOK_COLOURS[theme]))) return theme;
+      }
+    } catch { /* A fresh profile starts in System. */ }
+    return system;
+  }
+}
 
 function screenBounds() {
   return screen.getPrimaryDisplay().bounds;

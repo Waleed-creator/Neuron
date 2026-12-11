@@ -28,6 +28,29 @@ void main() {
     });
   }
 
+  testWidgets('a theme change keeps the visible splash and eye pulse until the swap', (tester) async {
+    Widget page(Look look) => MaterialApp(theme: neuronTheme(look), themeAnimationDuration: Duration.zero, home: const SplashScreen());
+    await tester.pumpWidget(MaterialApp(theme: neuronTheme(lightLook), home: const SizedBox()));
+    final context = tester.element(find.byType(SizedBox).first);
+    await tester.runAsync(() => Future.wait([
+      for (final theme in ['light', 'dark'])
+        for (final name in ['slate/$theme-landscape', 'startup/$theme-avatar', 'startup/$theme-eyes'])
+          precacheImage(AssetImage('assets/$name.webp'), context),
+    ]));
+    await tester.pumpWidget(page(lightLook));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final pulse = tester.widget<FadeTransition>(find.ancestor(
+      of: find.image(const AssetImage('assets/startup/light-eyes.webp')), matching: find.byType(FadeTransition),
+    ).first).opacity;
+    expect(pulse.value, greaterThan(.1));
+    await tester.pumpWidget(page(darkLook));
+    expect(tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
+    await tester.pump();
+    expect(find.image(const AssetImage('assets/startup/dark-avatar.webp')), findsOneWidget);
+    expect(pulse.value, greaterThan(.1));
+  });
+
   testWidgets('reduced motion displays the resting avatar', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

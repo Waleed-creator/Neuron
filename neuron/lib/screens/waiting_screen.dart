@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
@@ -22,7 +23,7 @@ class WaitingScreen extends StatefulWidget {
 class _WaitingScreenState extends State<WaitingScreen> {
   static const _every = Duration(seconds: 4);
   Timer? _timer;
-  bool _reachable = true;
+  String? _problem;
 
   @override
   void initState() {
@@ -45,9 +46,11 @@ class _WaitingScreenState extends State<WaitingScreen> {
       if (mounted) widget.onUnpaired(e.message);
       return;
     } on HubUnreachable {
-      if (mounted) setState(() => _reachable = false);
+      if (mounted) setState(() => _problem = "Can't reach the Hub right now. Still trying.");
+    } on PlatformException {
+      if (mounted) setState(() => _problem = 'Unlock the phone to use its sign-in key. Still trying.');
     } on HubError {
-      if (mounted) setState(() => _reachable = true); // still waiting
+      if (mounted) setState(() => _problem = null); // still waiting
     }
     if (mounted) _timer = Timer(_every, _check);
   }
@@ -55,7 +58,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   @override
   Widget build(BuildContext context) => SlateScaffold(
         body: SafeArea(
-          child: Padding(
+          child: Center(child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Icon(Icons.phonelink_lock, size: 56, color: context.look.holo),
@@ -69,9 +72,9 @@ class _WaitingScreenState extends State<WaitingScreen> {
                 style: TextStyle(color: context.look.onBackdrop, fontSize: 15, height: 1.5),
               ),
               const SizedBox(height: 24),
-              if (!_reachable) const Notice("Can't reach the Hub right now. Still trying.", problem: true, icon: Icons.cloud_off),
+              if (_problem != null) Notice(_problem!, problem: true, icon: Icons.cloud_off),
             ]),
-          ),
+          )),
         ),
       );
 }

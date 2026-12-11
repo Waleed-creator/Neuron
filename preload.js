@@ -29,8 +29,8 @@ contextBridge.exposeInMainWorld('neuron', {
     ipcRenderer.send('neuron:home-clear', Boolean(clear));
   },
   // The look on screen ('light' or 'dark'): at start, and whenever it changes.
-  themeChanged(theme) {
-    ipcRenderer.send('neuron:theme', String(theme));
+  themeChanged(theme, choice) {
+    ipcRenderer.send('neuron:theme', String(theme), String(choice));
   },
   // The NEURON core: household setup and sign in. The session token stays in the main
   // process; the page only gets the user and the answers.

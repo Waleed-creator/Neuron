@@ -203,6 +203,36 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
     expect(notes(track(openDatabase(path.join(coreDataDir(socket), 'neuron.db'))))).toEqual(['restored by the command']);
   });
 
+  it('rolls back an interrupted file swap before starting the core', async () => {
+    const socket = tempSocket();
+    const live = path.join(coreDataDir(socket), 'neuron.db');
+    const db = openDatabase(live);
+    note(db, 'in backup');
+    const backup = await createBackup(db, path.join(tempDir(), 'backups'));
+    note(db, 'after backup');
+    db.close();
+
+    const hook = path.join(tempDir(), 'interrupt.cjs');
+    fs.writeFileSync(hook, `
+      const fs = require('node:fs');
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        rename(from, to);
+        if (from === process.env.REVIEW_STAGE) process.exit(71);
+      };
+    `);
+    const child = spawn(process.execPath, ['--require', hook, outfile, 'restore', backup], {
+      env: {...process.env, REVIEW_STAGE: live + '.restoring', NEURON_CORE_SOCKET: socket, NEURON_CORE_DATA: coreDataDir(socket)},
+      stdio: 'ignore',
+    });
+    expect(await new Promise(resolve => child.once('exit', resolve))).toBe(71);
+    expect(fs.existsSync(live + '.restore-journal')).toBe(true);
+    startCore(socket);
+    await waitForHealth(socket);
+    expect(fs.existsSync(live + '.restore-journal')).toBe(false);
+    expect(notes(track(openDatabase(live)))).toEqual(['in backup', 'after backup']);
+  });
+
   it('set-backup-dir stores the folder, or explains why it cannot', async () => {
     const socket = tempSocket();
     const disk = tempDir();

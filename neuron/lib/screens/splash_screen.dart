@@ -19,7 +19,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   late final _eyes = _pulse.drive(CurveTween(curve: Curves.easeInOut));
 
   AssetImage? _background;
-  bool _ready = false;
+  AssetImage? _visibleBackground;
+  Look? _visibleLook;
 
   @override
   void didChangeDependencies() {
@@ -27,25 +28,28 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final background = SlateScaffold.background(context);
     if (_background != background) {
       _background = background;
-      _ready = false;
-      _prepare(background, context.look.brightness.name);
+      _prepare(background, context.look);
     }
     _syncEyes();
   }
 
-  Future<void> _prepare(AssetImage background, String theme) async {
+  Future<void> _prepare(AssetImage background, Look look) async {
+    final theme = look.brightness.name;
     await Future.wait([
       precacheImage(background, context),
       precacheImage(AssetImage('assets/startup/$theme-avatar.webp'), context),
       precacheImage(AssetImage('assets/startup/$theme-eyes.webp'), context),
     ]);
     if (!mounted || _background != background) return;
-    setState(() => _ready = true);
+    setState(() {
+      _visibleBackground = background;
+      _visibleLook = look;
+    });
     _syncEyes();
   }
 
   void _syncEyes() {
-    if (!_ready || MediaQuery.disableAnimationsOf(context)) {
+    if (_visibleLook == null || MediaQuery.disableAnimationsOf(context)) {
       _pulse.reset();
     } else if (!_pulse.isAnimating) {
       _pulse.repeat(reverse: true);
@@ -60,13 +64,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final look = context.look;
+    final look = _visibleLook ?? context.look;
     final theme = look.brightness.name;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars(look),
       child: SlateScaffold(
+        backdrop: _visibleBackground,
+        backdropColor: look.bg,
         body: AnimatedOpacity(
-          opacity: _ready ? 1 : 0,
+          opacity: _visibleLook == null ? 0 : 1,
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
           child: LayoutBuilder(
             builder: (context, box) {
@@ -82,10 +88,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         fit: StackFit.expand,
                         clipBehavior: Clip.none,
                         children: [
-                          Image.asset('assets/startup/$theme-avatar.webp', excludeFromSemantics: true),
+                          Image.asset('assets/startup/$theme-avatar.webp', gaplessPlayback: true, excludeFromSemantics: true),
                           FadeTransition(
                             opacity: _eyes,
-                            child: Image.asset('assets/startup/$theme-eyes.webp', excludeFromSemantics: true),
+                            child: Image.asset('assets/startup/$theme-eyes.webp', gaplessPlayback: true, excludeFromSemantics: true),
                           ),
                         ],
                       ),

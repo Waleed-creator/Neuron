@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,7 +41,8 @@ async function lock(db: DatabaseSync): Promise<string> {
 }
 
 // A NEURON data folder: the database, and the Hub's key in tls/.
-function hub(hubKey = 'HUB KEY ONE') {
+const firstHubKey = generateKeyPairSync('ec', {namedCurve: 'prime256v1'}).privateKey.export({type: 'pkcs8', format: 'pem'}).toString();
+function hub(hubKey = firstHubKey) {
   const dir = tempDir();
   const db = track(openDatabase(path.join(dir, 'neuron.db')));
   const tls = path.join(dir, 'tls');
@@ -65,7 +67,7 @@ describe('locked backups', ARGON2_TESTS, () => {
 
     expect(path.basename(file)).toMatch(/^neuron-.*Z\.db\.enc$/);
     const bytes = fs.readFileSync(file);
-    for (const plain of ['a private note', 'SQLite format 3', 'HUB KEY ONE']) expect(bytes.includes(plain)).toBe(false);
+    for (const plain of ['a private note', 'SQLite format 3', firstHubKey]) expect(bytes.includes(plain)).toBe(false);
     expect(fs.readdirSync(backups)).toEqual([path.basename(file)]);
     if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
@@ -78,7 +80,7 @@ describe('locked backups', ARGON2_TESTS, () => {
 
     const opened = await openBackup(fs.readFileSync(file), key.toLowerCase().replace(/-/g, ' '));
     expect(notesIn(opened.database)).toEqual(['in the backup']);
-    expect(opened.hubKey?.toString()).toBe('HUB KEY ONE');
+    expect(opened.hubKey?.toString()).toBe(firstHubKey);
   });
 
   it('do not open with another key', async () => {
@@ -130,10 +132,30 @@ describe('restoring a locked backup', ARGON2_TESTS, () => {
     const dbFile = path.join(dir, 'neuron.db');
     await restoreBackup(file, dbFile, { recoveryKey: key, tlsDir: tls });
     expect(notes(track(openDatabase(dbFile)))).toEqual(['in the backup']);
-    expect(fs.readFileSync(path.join(tls, 'hub-key.pem'), 'utf8')).toBe('HUB KEY ONE');
+    expect(fs.readFileSync(path.join(tls, 'hub-key.pem'), 'utf8')).toBe(firstHubKey);
     // Both replaced files are kept, so the restore can be undone.
     expect(notes(track(openDatabase(`${dbFile}.before-restore`)))).toEqual(['in the backup', 'after the backup']);
     expect(fs.readFileSync(path.join(tls, 'hub-key.pem.before-restore'), 'utf8')).toBe('HUB KEY TWO');
+  });
+
+  it('keeps both live files when the key destination or a later rename fails', async () => {
+    const {dir, db, tls, backups} = hub();
+    const recoveryKey = await lock(db);
+    const file = await createBackup(db, backups, new Date(), tls);
+    note(db, 'still live');
+    db.close();
+    const live = path.join(dir, 'neuron.db');
+    const keyFile = path.join(tls, 'hub-key.pem');
+    fs.writeFileSync(keyFile, 'current');
+    for (const tlsDir of [live, tls]) {
+      if (tlsDir === tls) fs.mkdirSync(keyFile + '.before-restore');
+      await expect(restoreBackup(file, live, {recoveryKey, tlsDir})).rejects.toThrow();
+      const check = openDatabase(live);
+      expect(notes(check)).toEqual(['still live']);
+      check.close();
+      expect(fs.readFileSync(keyFile, 'utf8')).toBe('current');
+      expect(fs.existsSync(live + '.before-restore')).toBe(false);
+    }
   });
 
   it('without the key, or with a wrong one, leaves the database and the Hub key alone', async () => {
@@ -148,7 +170,7 @@ describe('restoring a locked backup', ARGON2_TESTS, () => {
     await expect(restoreBackup(file, dbFile, { recoveryKey: newRecoveryKey(), tlsDir: tls })).rejects.toThrow('wrong recovery key');
     expect(notes(track(openDatabase(dbFile)))).toEqual(['still here']);
     expect(fs.existsSync(`${dbFile}.before-restore`)).toBe(false);
-    expect(fs.readFileSync(path.join(tls, 'hub-key.pem'), 'utf8')).toBe('HUB KEY ONE');
+    expect(fs.readFileSync(path.join(tls, 'hub-key.pem'), 'utf8')).toBe(firstHubKey);
   });
 });
 
@@ -211,6 +233,6 @@ describe.skipIf(process.platform === 'win32')('the restore command', ARGON2_TEST
     expect(output).toContain('Recovery key');
     expect(code).toBe(0);
     expect(notes(track(openDatabase(path.join(coreDataDir(socket), 'neuron.db'))))).toEqual(['restored by the command']);
-    expect(fs.readFileSync(path.join(coreDataDir(socket), 'tls', 'hub-key.pem'), 'utf8')).toBe('HUB KEY ONE');
+    expect(fs.readFileSync(path.join(coreDataDir(socket), 'tls', 'hub-key.pem'), 'utf8')).toBe(firstHubKey);
   });
 });

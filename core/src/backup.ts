@@ -1,9 +1,11 @@
+import { createPrivateKey } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { audit } from './auth';
 import { backupLock, isLockedBackup, openBackup, sealBackup, WrongRecoveryKey, type BackupParts } from './backup-key';
+import { lockDataFiles, replaceDataFiles } from './restore-files';
 import { schemaVersion } from './db';
 import { migrations as allMigrations, type Migration } from './migrations';
 import { deleteSetting, getSetting, setSetting } from './settings';
@@ -175,15 +177,19 @@ export async function backUpIfDue(db: DatabaseSync, localDir: string, log: Backu
 }
 
 // Checks for a due backup a minute after start, then every hour.
-export function startBackupSchedule(db: DatabaseSync, localDir: string, log: BackupLog, tlsDir?: string): () => void {
-  const check = () => backUpIfDue(db, localDir, log, tlsDir);
+export function startBackupSchedule(db: DatabaseSync, localDir: string, log: BackupLog, tlsDir?: string): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  const check = () => {
+    running ??= backUpIfDue(db, localDir, log, tlsDir).finally(() => { running = undefined; });
+  };
   const first = setTimeout(check, BACKUP_FIRST_CHECK_MS);
   const every = setInterval(check, BACKUP_CHECK_EVERY_MS);
   first.unref();
   every.unref();
-  return () => {
+  return async () => {
     clearTimeout(first);
     clearInterval(every);
+    await running;
   };
 }
 
@@ -191,6 +197,12 @@ export interface RestoreOptions {
   recoveryKey?: string; // needed for a locked backup
   tlsDir?: string; // where the Hub's key goes back, from a locked backup
   migrations?: Migration[];
+}
+
+function stageRestoreFile(file: string, bytes: Buffer) {
+  // A previous process may have stopped before committing this staged file.
+  fs.rmSync(file, {force: true});
+  fs.writeFileSync(file, bytes, {flag: 'wx', mode: 0o600, flush: true});
 }
 
 // Replaces the database with a backup. The core must not be running. The backup is opened
@@ -206,42 +218,37 @@ export async function restoreBackup(backupFile: string, dbFile: string, options:
     parts = await openBackup(bytes, recoveryKey);
   }
 
-  fs.mkdirSync(path.dirname(dbFile), { recursive: true, mode: 0o700 });
-  const staging = `${dbFile}.restoring`;
-  fs.writeFileSync(staging, parts.database, { mode: 0o600 });
-  fs.chmodSync(staging, 0o600);
-  let version: number;
+  const lock = lockDataFiles(dbFile, true);
+  const staging = dbFile + '.restoring';
+  const keyFile = parts.hubKey && tlsDir ? path.join(tlsDir, 'hub-key.pem') : undefined;
+  const stagedKey = keyFile && keyFile + '.restoring';
   try {
-    const check = new DatabaseSync(staging, { readOnly: true });
+    stageRestoreFile(staging, parts.database);
+    let version: number;
     try {
-      const { integrity_check } = check.prepare('PRAGMA integrity_check').get() as { integrity_check: string };
-      if (integrity_check !== 'ok') throw new Error(`integrity check says: ${integrity_check}`);
-      version = schemaVersion(check);
-    } finally {
-      check.close();
+      version = checkCopy(staging);
+    } catch (error) {
+      throw new Error(`${backupFile} is not a usable backup: ${error instanceof Error ? error.message : error}`, { cause: error });
     }
-  } catch (error) {
-    fs.rmSync(staging, { force: true });
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${backupFile} is not a usable backup: ${reason}`, { cause: error });
-  }
-  if (version > migrations.length) {
-    fs.rmSync(staging, { force: true });
-    throw new Error(`${backupFile} is from a newer NEURON (schema ${version}, this core knows ${migrations.length})`);
-  }
-
-  const kept = `${dbFile}.before-restore`;
-  for (const suffix of ['', '-wal', '-shm']) fs.rmSync(kept + suffix, { force: true });
-  for (const suffix of ['', '-wal', '-shm']) {
-    if (fs.existsSync(dbFile + suffix)) fs.renameSync(dbFile + suffix, kept + suffix);
-  }
-  fs.renameSync(staging, dbFile);
-
-  if (parts.hubKey && tlsDir) {
-    fs.mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
-    const keyFile = path.join(tlsDir, 'hub-key.pem');
-    if (fs.existsSync(keyFile)) fs.renameSync(keyFile, `${keyFile}.before-restore`);
-    fs.writeFileSync(keyFile, parts.hubKey, { mode: 0o600 });
+    if (version > migrations.length) {
+      throw new Error(`${backupFile} is from a newer NEURON (schema ${version}, this core knows ${migrations.length})`);
+    }
+    if (parts.hubKey && stagedKey) {
+      createPrivateKey(parts.hubKey); // reject a damaged key before replacing any live file
+      fs.mkdirSync(path.dirname(stagedKey), {recursive: true, mode: 0o700});
+      stageRestoreFile(stagedKey, parts.hubKey);
+    }
+    replaceDataFiles(dbFile, staging, keyFile, stagedKey);
+  } finally {
+    try {
+      // During interrupted rollback these files still belong to the journal.
+      if (!fs.existsSync(dbFile + '.restore-journal')) {
+        fs.rmSync(staging, {force: true});
+        if (stagedKey && fs.existsSync(stagedKey)) fs.unlinkSync(stagedKey);
+      }
+    } finally {
+      lock.close();
+    }
   }
 }
 
@@ -290,17 +297,21 @@ export async function testBackup(
   recoveryKey: string,
   { tlsDir, actor, migrations = allMigrations }: { tlsDir?: string; actor: string; migrations?: Migration[] },
 ): Promise<BackupTest> {
-  const [newest] = listBackups(dir);
-  if (!newest) throw new BackupError('no_backup', 'There is no backup to test yet.');
   const started = performance.now();
-  const bytes = fs.readFileSync(path.join(dir, newest));
-  const locked = isLockedBackup(bytes);
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'neuron-restore-test-'));
+  let newest = dir;
+  let locked = false;
+  let work: string | undefined;
   let users = 0;
   let phones = 0;
   let hubKey = false;
   let problem: string | null = null;
   try {
+    const [fileName] = listBackups(dir);
+    if (!fileName) throw new BackupError('no_backup', 'There is no backup to test yet.');
+    newest = fileName;
+    const bytes = fs.readFileSync(path.join(dir, newest));
+    locked = isLockedBackup(bytes);
+    work = fs.mkdtempSync(path.join(os.tmpdir(), 'neuron-restore-test-'));
     const parts: BackupParts = locked ? await openBackup(bytes, recoveryKey) : { database: bytes };
     const file = path.join(work, 'neuron.db');
     fs.writeFileSync(file, parts.database, { mode: 0o600 });
@@ -316,10 +327,11 @@ export async function testBackup(
     const keyFile = tlsDir && path.join(tlsDir, 'hub-key.pem');
     hubKey = Boolean(parts.hubKey && keyFile && fs.existsSync(keyFile) && parts.hubKey.equals(fs.readFileSync(keyFile)));
   } catch (error) {
+    if (error instanceof BackupError) throw error;
     if (error instanceof WrongRecoveryKey) throw new BackupError('wrong_key', 'Wrong recovery key: the newest backup is locked with another one.');
     problem = error instanceof Error ? error.message : String(error);
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    if (work) fs.rmSync(work, { recursive: true, force: true });
   }
   const seconds = Math.round((performance.now() - started) / 100) / 10;
   const test: BackupTest = { at: new Date().toISOString(), file: newest, ok: problem === null, locked, seconds, users, phones, hubKey, problem };

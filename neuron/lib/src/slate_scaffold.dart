@@ -4,10 +4,12 @@ import 'look.dart';
 
 /// Every route paints its own opaque surface, including during navigation and splash fades.
 class SlateScaffold extends StatelessWidget {
-  const SlateScaffold({super.key, this.appBar, required this.body});
+  const SlateScaffold({super.key, this.appBar, this.backdrop, this.backdropColor, required this.body});
 
   final PreferredSizeWidget? appBar;
   final Widget body;
+  final AssetImage? backdrop;
+  final Color? backdropColor;
 
   static AssetImage background(BuildContext context) {
     final orientation = MediaQuery.orientationOf(context).name;
@@ -17,9 +19,9 @@ class SlateScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = context.look;
-    final image = background(context);
+    final image = backdrop ?? background(context);
     return DecoratedBox(
-      decoration: BoxDecoration(color: look.bg, image: DecorationImage(image: image, fit: BoxFit.fill)),
+      decoration: BoxDecoration(color: backdropColor ?? look.bg, image: DecorationImage(image: image, fit: BoxFit.fill)),
       child: Scaffold(backgroundColor: Colors.transparent, appBar: appBar, body: body),
     );
   }

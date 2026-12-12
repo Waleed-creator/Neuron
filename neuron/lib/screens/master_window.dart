@@ -13,25 +13,27 @@ import '../src/tool_library.dart';
 class MobileMaster extends StatefulWidget {
   const MobileMaster({
     super.key,
-    required this.session,
+    this.session,
+    this.showAvatar = true,
     required this.store,
     required this.notices,
-    required this.approvalCount,
-    required this.refresh,
-    required this.devices,
-    required this.system,
-    required this.activity,
-    required this.status,
-    required this.onUnpaired,
-    required this.onPending,
+    this.approvalCount = 0,
+    this.refresh,
+    this.devices,
+    this.system,
+    this.activity,
+    this.status,
+    this.onUnpaired,
+    this.onPending,
   });
-  final Session session;
+  final Session? session;
+  final bool showAvatar;
   final Store store;
   final List<Widget> notices;
   final int approvalCount;
-  final Future<void> Function() refresh;
-  final VoidCallback devices, onPending;
-  final void Function(String) onUnpaired;
+  final Future<void> Function()? refresh;
+  final VoidCallback? devices, onPending;
+  final void Function(String)? onUnpaired;
   final Widget? system, activity;
   final Map? status;
 
@@ -50,6 +52,7 @@ class _MobileMasterState extends State<MobileMaster>
   ];
   late final motion = AnimationController(
     vsync: this,
+    value: 1,
     duration: const Duration(milliseconds: 340),
   );
   int tab = 0, catalogRequest = 0;
@@ -60,19 +63,18 @@ class _MobileMasterState extends State<MobileMaster>
       notice = '',
       catalogNotice = '',
       version = '';
-  bool returning = false, prepared = false;
+  bool returning = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() => prepared = true);
       loadInstalled();
     });
   }
 
-  bool open = false,
+  bool open = true,
       searching = false,
       busy = false,
       libraryReady = false,
@@ -82,7 +84,7 @@ class _MobileMasterState extends State<MobileMaster>
   List<HubTool> catalog = [];
 
   Future<void> loadInstalled() async {
-    if (reading || libraryReady) return;
+    if (widget.session == null || reading || libraryReady) return;
     reading = true;
     try {
       final saved = await widget.store.installedTools();
@@ -109,8 +111,10 @@ class _MobileMasterState extends State<MobileMaster>
     final starter = await starterTools();
     if (!mounted || revision != catalogRequest) return;
     if (catalog.isEmpty) setState(() => catalog = starter);
+    final session = widget.session;
+    if (session == null) return;
     try {
-      final tools = await hubTools(widget.session, starter);
+      final tools = await hubTools(session, starter);
       if (mounted && revision == catalogRequest) {
         setState(() {
           catalog = tools;
@@ -122,11 +126,13 @@ class _MobileMasterState extends State<MobileMaster>
         });
       }
     } on Unpaired catch (e) {
-      if (mounted && revision == catalogRequest) widget.onUnpaired(e.message);
+      if (mounted && revision == catalogRequest) {
+        widget.onUnpaired?.call(e.message);
+      }
     } on HubError catch (e) {
       if (!mounted || revision != catalogRequest) return;
       if (e.code == 'pending') {
-        widget.onPending();
+        widget.onPending?.call();
         return;
       }
       setState(
@@ -295,13 +301,14 @@ class _MobileMasterState extends State<MobileMaster>
                 VoidCallback show,
               })
             >[
-              (
-                id: 'Devices',
-                name: 'Devices',
-                description: 'Pair and manage phones',
-                icon: Icons.devices_other,
-                show: widget.devices,
-              ),
+              if (widget.devices case final openDevices?)
+                (
+                  id: 'Devices',
+                  name: 'Devices',
+                  description: 'Pair and manage phones',
+                  icon: Icons.devices_other,
+                  show: openDevices,
+                ),
               (
                 id: 'System',
                 name: 'System',
@@ -442,7 +449,7 @@ class _MobileMasterState extends State<MobileMaster>
                     onPressed: () => go(2),
                     child: const Text('Manage extension'),
                   )
-                else
+                else if (widget.session != null)
                   FilledButton(
                     onPressed: busy || !libraryReady
                         ? null
@@ -525,7 +532,7 @@ class _MobileMasterState extends State<MobileMaster>
             child: const Text('Retry extensions'),
           ),
       ],
-      if (tab == 0 && detail == null)
+      if (tab == 0 && detail == null && widget.session != null)
         ...tools()
       else if (detail == 'System')
         widget.system ?? const Text('Hub status is unavailable.')
@@ -537,7 +544,7 @@ class _MobileMasterState extends State<MobileMaster>
         if (catalogNotice.isNotEmpty) Notice(catalogNotice),
         if (tab == 1)
           ...explore()
-        else ...[
+        else if (widget.session != null) ...[
           OutlinedButton(
             onPressed: loadCatalog,
             child: const Text('Check for updates'),
@@ -560,9 +567,9 @@ class _MobileMasterState extends State<MobileMaster>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars(context.look),
       child: PopScope(
-        canPop: !open && !returning,
+        canPop: widget.showAvatar && !open && !returning,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped && open) back();
+          if (!popped && open && widget.showAvatar) back();
         },
         child: SlateScaffold(
           body: SafeArea(
@@ -577,170 +584,125 @@ class _MobileMasterState extends State<MobileMaster>
                 );
                 return Stack(
                   children: [
-                    if (prepared || open || returning)
-                      Positioned.fill(
-                        child: Offstage(
-                          offstage: !open && !returning,
-                          child: TickerMode(
-                            enabled: open || returning,
-                            child: ExcludeFocus(
-                              excluding: !open,
-                              child: IgnorePointer(
-                                ignoring: !open,
-                                child: ClipRect(
-                                  clipper: _WindowReveal(motion),
-                                  child: ColoredBox(
-                                    color: context.look.surface,
-                                    child: Column(
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            54,
-                                            0,
-                                            4,
-                                            0,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  'NEURON',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleMedium,
-                                                ),
+                    Positioned.fill(
+                      child: Offstage(
+                        offstage: !open && !returning,
+                        child: TickerMode(
+                          enabled: open || returning,
+                          child: ExcludeFocus(
+                            excluding: !open,
+                            child: IgnorePointer(
+                              ignoring: !open,
+                              child: ClipRect(
+                                clipper: _WindowReveal(motion),
+                                child: ColoredBox(
+                                  color: context.look.surface,
+                                  child: Column(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          54,
+                                          0,
+                                          4,
+                                          0,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                'NEURON',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium,
                                               ),
-                                              if (tab == 0 && detail == null)
-                                                IconButton(
-                                                  tooltip: 'Search tools',
-                                                  icon: const Icon(
-                                                    Icons.search,
-                                                  ),
-                                                  onPressed: () => setState(() {
-                                                    searching = !searching;
-                                                    query = '';
-                                                  }),
-                                                ),
+                                            ),
+                                            if (widget.session != null &&
+                                                tab == 0 &&
+                                                detail == null)
                                               IconButton(
-                                                tooltip: 'Close Master Window',
-                                                icon: const Icon(Icons.close),
-                                                onPressed: close,
+                                                tooltip: 'Search tools',
+                                                icon: const Icon(Icons.search),
+                                                onPressed: () => setState(() {
+                                                  searching = !searching;
+                                                  query = '';
+                                                }),
                                               ),
+                                            IconButton(
+                                              tooltip: 'Close Master Window',
+                                              icon: const Icon(Icons.close),
+                                              onPressed: close,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: RefreshIndicator(
+                                          onRefresh:
+                                              widget.refresh ?? loadCatalog,
+                                          notificationPredicate: (n) =>
+                                              widget.refresh != null &&
+                                              defaultScrollNotificationPredicate(
+                                                n,
+                                              ),
+                                          child: ListView(
+                                            key: ValueKey('$tab-$detail'),
+                                            padding: const EdgeInsets.fromLTRB(
+                                              16,
+                                              8,
+                                              16,
+                                              24,
+                                            ),
+                                            children: [
+                                              if (detail != null)
+                                                Align(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: TextButton.icon(
+                                                    onPressed: () => setState(
+                                                      () => detail = null,
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.arrow_back,
+                                                    ),
+                                                    label: const Text(
+                                                      'My Tools',
+                                                    ),
+                                                  ),
+                                                ),
+                                              Text(
+                                                title,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .headlineMedium,
+                                              ),
+                                              if (searching && detail == null)
+                                                TextField(
+                                                  autofocus: true,
+                                                  decoration:
+                                                      const InputDecoration(
+                                                        hintText:
+                                                            'Search tools',
+                                                      ),
+                                                  onChanged: (v) =>
+                                                      setState(() => query = v),
+                                                ),
+                                              ...body,
                                             ],
                                           ),
                                         ),
-                                        Expanded(
-                                          child: RefreshIndicator(
-                                            onRefresh: widget.refresh,
-                                            child: ListView(
-                                              key: ValueKey('$tab-$detail'),
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    16,
-                                                    8,
-                                                    16,
-                                                    24,
-                                                  ),
-                                              children: [
-                                                if (detail != null)
-                                                  Align(
-                                                    alignment:
-                                                        Alignment.centerLeft,
-                                                    child: TextButton.icon(
-                                                      onPressed: () => setState(
-                                                        () => detail = null,
-                                                      ),
-                                                      icon: const Icon(
-                                                        Icons.arrow_back,
-                                                      ),
-                                                      label: const Text(
-                                                        'My Tools',
-                                                      ),
-                                                    ),
-                                                  ),
-                                                Text(
-                                                  title,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .headlineMedium,
-                                                ),
-                                                if (searching && detail == null)
-                                                  TextField(
-                                                    autofocus: true,
-                                                    decoration:
-                                                        const InputDecoration(
-                                                          hintText:
-                                                              'Search tools',
-                                                        ),
-                                                    onChanged: (v) => setState(
-                                                      () => query = v,
-                                                    ),
-                                                  ),
-                                                ...body,
-                                              ],
+                                      ),
+                                      NavigationBar(
+                                        selectedIndex: tab,
+                                        onDestinationSelected: go,
+                                        destinations: [
+                                          for (var i = 0; i < tabs.length; i++)
+                                            NavigationDestination(
+                                              icon: Icon(icons[i]),
+                                              label: tabs[i],
                                             ),
-                                          ),
-                                        ),
-                                        NavigationBar(
-                                          selectedIndex: tab,
-                                          onDestinationSelected: go,
-                                          destinations: [
-                                            for (
-                                              var i = 0;
-                                              i < tabs.length;
-                                              i++
-                                            )
-                                              NavigationDestination(
-                                                icon: Icon(icons[i]),
-                                                label: tabs[i],
-                                              ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    Positioned.fill(
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: AnimatedBuilder(
-                          animation: motion,
-                          builder: (context, child) {
-                            final t = Curves.easeOutCubic.transform(
-                              motion.value,
-                            );
-                            final scale = 1 + (36 / size - 1) * t;
-                            return Transform(
-                              transform: Matrix4.identity()
-                                ..translateByDouble(
-                                  (box.maxWidth - size) / 2 * (1 - t) + 8 * t,
-                                  (box.maxHeight - size) / 2 * (1 - t) + 6 * t,
-                                  0,
-                                  1,
-                                )
-                                ..scaleByDouble(scale, scale, 1, 1),
-                              child: child,
-                            );
-                          },
-                          child: SizedBox.square(
-                            dimension: size,
-                            child: Semantics(
-                              button: !open && !returning,
-                              label: open || returning
-                                  ? 'NEURON'
-                                  : 'Open Master Window',
-                              child: GestureDetector(
-                                onTap: open || returning ? null : showMaster,
-                                child: RepaintBoundary(
-                                  child: Image.asset(
-                                    'assets/startup/${context.look.brightness.name}-avatar.webp',
-                                    gaplessPlayback: true,
-                                    excludeFromSemantics: true,
+                                        ],
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -749,6 +711,54 @@ class _MobileMasterState extends State<MobileMaster>
                         ),
                       ),
                     ),
+                    if (widget.showAvatar)
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: AnimatedBuilder(
+                            animation: motion,
+                            builder: (context, child) {
+                              final t = Curves.easeOutCubic.transform(
+                                motion.value,
+                              );
+                              final scale =
+                                  1 + (dockedAvatarSize / size - 1) * t;
+                              return Transform(
+                                transform: Matrix4.identity()
+                                  ..translateByDouble(
+                                    (box.maxWidth - size) / 2 * (1 - t) +
+                                        dockedAvatarOffset.dx * t,
+                                    (box.maxHeight - size) / 2 * (1 - t) +
+                                        dockedAvatarOffset.dy * t,
+                                    0,
+                                    1,
+                                  )
+                                  ..scaleByDouble(scale, scale, 1, 1),
+                                child: child,
+                              );
+                            },
+                            child: SizedBox.square(
+                              dimension: size,
+                              child: Semantics(
+                                button: !open && !returning,
+                                label: open || returning
+                                    ? 'NEURON'
+                                    : 'Open Master Window',
+                                child: GestureDetector(
+                                  onTap: open || returning ? null : showMaster,
+                                  child: RepaintBoundary(
+                                    child: Image.asset(
+                                      'assets/startup/${context.look.brightness.name}-avatar.webp',
+                                      gaplessPlayback: true,
+                                      excludeFromSemantics: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     if (!open &&
                         !returning &&
                         (widget.approvalCount > 0 ||

@@ -47,6 +47,13 @@ Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-
 - Physical OPPO CPH2219, isolated release-mode UI fixture, synthetic data, 4 opens and 4 closes in each theme per run. Before fixes the first Dark open/close showed 66.7/116.2 ms gaps. In two fresh installs starting in opposite themes, the largest interval between successive Flutter frame starts was 17.4 ms across 32 transitions. These are animation intervals; first visible response is a separate measurement. Test package removed, production package still 1.8.9.
 - Final validation: 129 unit, 127 Electron, 23 GNOME and 39 Flutter checks passed, plus lint, typecheck, Flutter analysis and debug APK build. At 1366×768, two fresh offscreen desktop profiles in opposite theme order (16 opens total) measured maximum gaps of 33.4 ms Dark and 16.8 ms Light. This excludes native compositor handoff; isolated GNOME verified native maximize/move/resize/minimize/close/reopen. Splash to 3D had zero blank samples in Light (133) and Dark (148).
 
+### Android launch after 1.9.0 (local)
+
+- On cold start, open My Tools after reading local pairing. The loading avatar moves directly into the header. Touch, focus and Back become available after the transition. Resume keeps the current section. Desktop still opens from the avatar.
+- Refresh the Hub in the background. Label saved data with its update time and offer Retry when offline. A new phone opens the QR scanner from Connect Hub. Persist pending approval across restart. Older pairing records continue to work.
+- In Light and Dark widget tests with a stalled Hub, 1.9.0 still needed a tap at 4.6 s. The new window accepted input by 1.86 s of simulated time. See `neuron/test/master_startup_test.dart` for docking, reduced motion, cache, reconnect and approval checks.
+- On the OPPO CPH2219, full-screen fading had 49.8 ms (Light) and 66.4 ms (Dark) Flutter frame-start gaps. Revealing the prepared window with a clip and reusing both themes reduced the worst gap to 33.1 ms on the first Light start and at most 16.7 ms on the other three. Four unpaired cold starts used an isolated release fixture, twice per theme. Each landed on My Tools with Connect Hub. The fixture was removed. All 46 Flutter tests and static analysis passed.
+
 ## Regressions and fixes
 
 | Reported symptom | Fix and verification |

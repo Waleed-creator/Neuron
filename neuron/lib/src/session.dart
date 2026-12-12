@@ -14,6 +14,7 @@ class Paired {
     required this.fingerprint,
     required this.deviceId,
     required this.deviceName,
+    this.pendingApproval = false,
   });
 
   final String hubId;
@@ -24,6 +25,14 @@ class Paired {
   final String deviceId;
   final String deviceName;
 
+  final bool pendingApproval;
+
+  Paired copyWith({List<String>? addresses, bool? pendingApproval}) => Paired(
+    hubId: hubId, hubName: hubName, addresses: addresses ?? this.addresses,
+    port: port, fingerprint: fingerprint, deviceId: deviceId, deviceName: deviceName,
+    pendingApproval: pendingApproval ?? this.pendingApproval,
+  );
+
   Map<String, Object> toJson() => {
         'hubId': hubId,
         'hubName': hubName,
@@ -32,6 +41,7 @@ class Paired {
         'fingerprint': fingerprint,
         'deviceId': deviceId,
         'deviceName': deviceName,
+        if (pendingApproval) 'pendingApproval': true,
       };
 
   factory Paired.fromJson(Map<String, dynamic> json) => Paired(
@@ -42,6 +52,7 @@ class Paired {
         fingerprint: json['fingerprint'] as String,
         deviceId: json['deviceId'] as String,
         deviceName: json['deviceName'] as String,
+        pendingApproval: json['pendingApproval'] == true,
       );
 }
 
@@ -136,15 +147,7 @@ class Session {
     final now = fromHub.cast<String>();
     final learned = [...now, if (!now.any(isVpnAddress)) ...paired.addresses.where(isVpnAddress)];
     if (learned.join(' ') == paired.addresses.join(' ')) return null;
-    paired = Paired(
-      hubId: paired.hubId,
-      hubName: paired.hubName,
-      addresses: learned,
-      port: paired.port,
-      fingerprint: paired.fingerprint,
-      deviceId: paired.deviceId,
-      deviceName: paired.deviceName,
-    );
+    paired = paired.copyWith(addresses: learned);
     hub.addresses = learned;
     return paired;
   }

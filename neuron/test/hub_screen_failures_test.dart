@@ -72,6 +72,7 @@ class _TestSession extends Fake implements Session {
         removed = true;
         return {};
       case '/v1/devices':
+        if (keyUnavailable) throw PlatformException(code: 'keystore_unavailable');
         if (removed) throw HubUnreachable();
         return {'devices': [{'id': 'spare', 'name': 'Spare phone', 'pairedAt': '2026-12-01T00:00:00Z'}]};
       default:
@@ -87,7 +88,6 @@ void main() {
       session: session, store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) => fail('pairing lost'),
     )));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Open Master Window'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('System')); await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -108,7 +108,7 @@ void main() {
       tester.view.devicePixelRatio=1;
       addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(MaterialApp(theme:neuronTheme(look),home:HomeScreen(session:session,store:store,onPending:(){},onUnpaired:(_){})));
-      await tester.pump(); await tester.tap(find.bySemanticsLabel('Open Master Window'));await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
       Future<void> tab(String name) async {
         await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text(name)).first);await tester.pumpAndSettle();
       }
@@ -165,6 +165,7 @@ void main() {
       await tester.pump();
       final notice = find.textContaining("Can't reach the Hub");
       await tester.ensureVisible(notice);
+      await tester.pump();
       expect(notice.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -176,13 +177,24 @@ void main() {
       session: _TestSession(), store: _UnavailableCache(), onPending: () {}, onUnpaired: (_) {},
     )));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Open Master Window'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('System')); await tester.pump();
     expect(find.text('test-version'), findsOneWidget);
     expect(find.textContaining('save the offline copy'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Devices can refresh after the startup key becomes available', (tester) async {
+    final session = _TestSession()..keyUnavailable = true;
+    await tester.pumpWidget(MaterialApp(home: DevicesScreen(session: session, onUnpaired: (_) => fail('pairing lost'))));
+    await tester.pump();
+    expect(find.textContaining('Unlock the phone'), findsOneWidget);
+    session.keyUnavailable = false;
+    await tester.drag(find.byType(ListView), const Offset(0, 420));
+    await tester.pumpAndSettle();
+    expect(find.text('Spare phone'), findsOneWidget);
+    expect(find.textContaining('Unlock the phone'), findsNothing);
   });
 
   testWidgets('a successful removal stays visible as a removal when refresh fails', (tester) async {

@@ -8,16 +8,12 @@ import '../src/slate_scaffold.dart';
 import '../src/pairing_link.dart';
 import '../src/session.dart';
 
-/// First screen of an unpaired phone: the camera reads the pairing QR from the desktop.
+/// Reads the desktop pairing QR after the user chooses Connect Hub.
 class PairScreen extends StatefulWidget {
-  const PairScreen({super.key, required this.deviceKey, required this.onPaired, this.notice, this.cameraEnabled = true});
+  const PairScreen({super.key, required this.deviceKey, required this.onPaired});
 
   final DeviceKey deviceKey;
-  final bool cameraEnabled;
   final Future<void> Function(Paired paired, String status) onPaired;
-
-  /// Why the phone is here again (it was removed, for example).
-  final String? notice;
 
   @override
   State<PairScreen> createState() => _PairScreenState();
@@ -28,12 +24,6 @@ class _PairScreenState extends State<PairScreen> {
   bool _busy = false;
   String? _message;
   bool _problem = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _message = widget.notice;
-  }
 
   @override
   void dispose() {
@@ -54,8 +44,8 @@ class _PairScreenState extends State<PairScreen> {
     if (link == null) return _say('This is not a NEURON pairing code.', problem: true);
     setState(() => _busy = true);
     _say('Pairing with ${link.hubName}…');
-    await _scanner.stop();
     try {
+      await _scanner.stop();
       final (paired, status) = await pairWith(link, widget.deviceKey, await phoneName());
       await widget.onPaired(paired, status);
     } on HubError catch (e) {
@@ -77,13 +67,12 @@ class _PairScreenState extends State<PairScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => SlateScaffold(
+  Widget build(BuildContext context) => PopScope(canPop: !_busy, child: SlateScaffold(
+        appBar: AppBar(title: const Text('Connect Hub')),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Pair with NEURON', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: context.look.text)),
-              const SizedBox(height: 8),
               Text('On the computer, open NEURON, then Devices, then Show a pairing code. Point the camera at the code.',
                   style: TextStyle(color: context.look.onBackdrop, fontSize: 15, height: 1.5)),
               const SizedBox(height: 20),
@@ -92,7 +81,7 @@ class _PairScreenState extends State<PairScreen> {
                   borderRadius: BorderRadius.circular(18),
                   child: DecoratedBox(
                     decoration: BoxDecoration(color: context.look.surface, border: Border.all(color: context.look.line)),
-                    child: !widget.cameraEnabled ? const SizedBox.expand() : MobileScanner(
+                    child: MobileScanner(
                       controller: _scanner,
                       onDetect: _found,
                       errorBuilder: (context, error) => Center(
@@ -117,5 +106,5 @@ class _PairScreenState extends State<PairScreen> {
             ]),
           ),
         ),
-      );
+      ));
 }

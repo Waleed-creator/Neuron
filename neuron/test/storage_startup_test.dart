@@ -28,14 +28,14 @@ void main() {
     expect(find.byType(PairScreen), findsNothing);
     await tester.tap(find.text('Try again'));
     await tester.pump();
-    expect(find.byType(PairScreen), findsOneWidget);
+    expect(find.text('Connect Hub').hitTestable(), findsOneWidget);
     stalled.complete('old result');
     await tester.pump();
-    expect(find.byType(PairScreen), findsOneWidget);
+    expect(find.text('Connect Hub').hitTestable(), findsOneWidget);
     expect(reads, 2);
   });
 
-  testWidgets('the pairing camera starts after the loading animation finishes', (tester) async {
+  testWidgets('the pairing camera opens only from Connect Hub and back returns to My Tools', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const NeuronApp());
     await tester.pump();
@@ -46,6 +46,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump();
     expect(find.byType(SplashScreen), findsNothing);
+    expect(find.byType(MobileScanner), findsNothing);
+    await tester.tap(find.text('Connect Hub'));
+    await tester.pumpAndSettle();
     expect(find.byType(MobileScanner), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileScanner), findsNothing);
+    expect(find.text('Connect Hub').hitTestable(), findsOneWidget);
   });
 }

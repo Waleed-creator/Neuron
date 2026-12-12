@@ -43,7 +43,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const NeuronApp());
     expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).image?.image == AssetImage('assets/slate/dark-landscape.webp')), findsWidgets);
-    // The start-up screen stays at most 4 s, then fades to the home.
+    // The local pairing can open the workspace while sign-in is still pending.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

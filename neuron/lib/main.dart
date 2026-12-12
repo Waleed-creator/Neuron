@@ -3,67 +3,63 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
+import 'screens/master_window.dart';
 import 'screens/pair_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/waiting_screen.dart';
 import 'src/device_key.dart';
 import 'src/look.dart';
 import 'src/session.dart';
-import 'src/slate_scaffold.dart';
 import 'src/store.dart';
 
-// NEURON on a family phone: pairs with the Hub (the home computer) from its QR, then shows the
-// Hub's state and activity, and approves new phones (Phase 4, Module 7).
-// The look follows Android's own dark-mode setting, also while NEURON is open: Light or Dark,
-// as on the desktop (lib/src/look.dart). Android's splash follows it too (res/values-night).
 void main() => runApp(const NeuronApp());
 
 class NeuronApp extends StatefulWidget {
-  const NeuronApp({super.key});
+  const NeuronApp({
+    super.key,
+    this.store = const Store(),
+    this.createSession = Session.new,
+  });
+  final Store store;
+  final Session Function(Paired, DeviceKey) createSession;
 
   @override
   State<NeuronApp> createState() => _NeuronAppState();
 }
 
 class _NeuronAppState extends State<NeuronApp> {
-  static const _store = Store();
   static const _key = KeystoreKey();
-
-  // Like the desktop's "Securing your session…", the start-up screen stays until the phone is
-  // ready: for a paired phone, until the Hub's first answer (or until it is clear the Hub cannot
-  // be reached). It stays at least 1.5 s, so the avatar is visible, and at most 4 s, because the home
-  // computer may be off; the page underneath then shows what the Hub said last.
-  static const _splashAtLeast = Duration(milliseconds: 1500);
-  static const _splashAtMost = Duration(seconds: 4);
-
-  bool _loading = true;
+  static final _lightTheme = neuronTheme(lightLook);
+  static final _darkTheme = neuronTheme(darkLook);
+  final _navigator = GlobalKey<NavigatorState>();
+  Timer? _minimum;
+  bool _minimumElapsed = false, _loading = true, _splashGone = false;
   bool _storageUnavailable = false;
   Session? _session;
-  bool _waiting = false;
   String? _notice;
-  final _splashTimers = <Timer>[];
-  bool _splashLongEnough = false, _splashTooLong = false, _homeReady = false;
-  bool _splashFading = false, _splashGone = false;
 
   @override
   void initState() {
     super.initState();
-    // Both limits count from the first frame, when the loading screen appears.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _splashTimers.addAll([
-        Timer(_splashAtLeast, () => _endSplashWhenReady(longEnough: true)),
-        Timer(_splashAtMost, () => _endSplashWhenReady(tooLong: true)),
-      ]);
+      if (mounted) {
+        _minimum = Timer(
+          const Duration(milliseconds: 1500),
+          () => setState(() => _minimumElapsed = true),
+        );
+      }
     });
     _readPairing();
   }
 
   Future<void> _readPairing() async {
     try {
-      final paired = await _store.paired().timeout(_splashAtMost);
+      final paired = await widget.store.paired().timeout(
+        const Duration(seconds: 4),
+      );
       if (!mounted) return;
       setState(() {
-        _session = paired == null ? null : Session(paired, _key);
+        _session = paired == null ? null : widget.createSession(paired, _key);
         _storageUnavailable = false;
         _loading = false;
       });
@@ -74,106 +70,147 @@ class _NeuronAppState extends State<NeuronApp> {
         _loading = false;
       });
     }
-    _endSplashWhenReady();
-  }
-
-  void _retryStorage() {
-    if (_loading) return;
-    setState(() => _loading = true);
-    _readPairing();
   }
 
   @override
   void dispose() {
-    for (final timer in _splashTimers) {
-      timer.cancel();
-    }
+    _minimum?.cancel();
     super.dispose();
   }
 
-  void _endSplashWhenReady({bool longEnough = false, bool tooLong = false, bool homeReady = false}) {
-    _splashLongEnough |= longEnough;
-    _splashTooLong |= tooLong;
-    _homeReady |= homeReady;
-    if (!mounted || _loading || _splashFading || !_splashLongEnough) return;
-    if (_session == null || _waiting || _homeReady || _splashTooLong) setState(() => _splashFading = true);
+  void _connect(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (route) => PairScreen(
+          deviceKey: _key,
+          onPaired: (paired, status) async {
+            final saved = paired.copyWith(pendingApproval: status == 'pending');
+            await widget.store.savePaired(saved);
+            if (!mounted || !route.mounted) return;
+            Navigator.of(route).pop();
+            setState(() {
+              _session = widget.createSession(saved, _key);
+              _notice = null;
+            });
+          },
+        ),
+      ),
+    );
   }
 
-  Future<void> _paired(Paired paired, String status) async {
-    await _store.savePaired(paired);
+  Future<void> _approval(Session session, bool pending) async {
+    if (_session != session || session.paired.pendingApproval == pending) {
+      return;
+    }
+    if (pending) _navigator.currentState?.popUntil((route) => route.isFirst);
+    final paired = session.paired.copyWith(pendingApproval: pending);
     setState(() {
-      _session = Session(paired, _key);
-      _waiting = status == 'pending';
       _notice = null;
+      session.paired = paired;
     });
+    try {
+      await widget.store.savePaired(paired);
+    } on Exception {
+      if (mounted && _session == session) {
+        setState(
+          () => _notice = 'Could not save the approval status on this phone.',
+        );
+      }
+    }
   }
 
-  // The Hub no longer takes this phone, or the user unpaired it: forget everything.
   Future<void> _unpaired(String message) async {
-    await _store.clear();
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    await widget.store.clear();
     await _key.delete();
     if (!mounted) return;
     setState(() {
       _session = null;
-      _waiting = false;
       _notice = message;
     });
   }
 
+  Widget _workspace(BuildContext context) {
+    final session = _session;
+    if (session != null && !session.paired.pendingApproval) {
+      return HomeScreen(
+        key: ObjectKey(session),
+        session: session,
+        store: widget.store,
+        showAvatar: _splashGone,
+        notice: _notice,
+        onUnpaired: _unpaired,
+        onPending: () => _approval(session, true),
+      );
+    }
+    if (session != null) {
+      return WaitingScreen(
+        key: ObjectKey(session),
+        session: session,
+        store: widget.store,
+        showAvatar: _splashGone,
+        notice: _notice,
+        onApproved: () => _approval(session, false),
+        onUnpaired: _unpaired,
+      );
+    }
+    return MobileMaster(
+      store: widget.store,
+      showAvatar: _splashGone,
+      notices: [
+        if (_notice != null) Notice(_notice!, problem: true),
+        if (_storageUnavailable) ...[
+          const Notice(
+            'Couldn’t read the saved pairing on this phone.',
+            problem: true,
+          ),
+          FilledButton(
+            onPressed: _loading
+                ? null
+                : () {
+                    setState(() => _loading = true);
+                    _readPairing();
+                  },
+            child: Text(_loading ? 'Reading…' : 'Try again'),
+          ),
+        ] else if (!_loading)
+          FilledButton.icon(
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Connect Hub'),
+            onPressed: () => _connect(context),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final session = _session;
-    final page = _storageUnavailable
-        ? SlateScaffold(
-            body: SafeArea(child: Center(child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Couldn’t read the saved pairing on this phone.', textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _loading ? null : _retryStorage, child: Text(_loading ? 'Reading…' : 'Try again')),
-              ]),
-            ))),
-          )
-        : _loading
-        ? null
-        : session == null
-        ? PairScreen(deviceKey: _key, onPaired: _paired, notice: _notice, cameraEnabled: _splashGone)
-        : _waiting
-        ? WaitingScreen(session: session, onApproved: () => setState(() => _waiting = false), onUnpaired: _unpaired)
-        : HomeScreen(
-            session: session,
-            store: _store,
-            onUnpaired: _unpaired,
-            onPending: () => setState(() => _waiting = true),
-            onReady: () => _endSplashWhenReady(homeReady: true),
-          );
+    final leaving = _minimumElapsed && !_loading;
     return MaterialApp(
+      navigatorKey: _navigator,
       title: 'NEURON',
       debugShowCheckedModeBanner: false,
-      theme: neuronTheme(lightLook),
-      darkTheme: neuronTheme(darkLook),
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
       themeMode: ThemeMode.system,
       themeAnimationDuration: Duration.zero,
-      // The page loads under the start-up screen, which then fades away.
       home: Stack(
+        fit: StackFit.expand,
         children: [
-          if (page != null)
-            Positioned.fill(
-              key: const ValueKey('page'),
-              child: Offstage(offstage: !_splashFading, child: page),
-            ),
-          if (!_splashGone)
-            Positioned.fill(
-              key: const ValueKey('splash'), // the page appearing under it must not restart it
+          ExcludeSemantics(
+            excluding: !_splashGone,
+            child: ExcludeFocus(
+              excluding: !_splashGone,
               child: IgnorePointer(
-                ignoring: _splashFading,
-                child: AnimatedOpacity(
-                  opacity: _splashFading ? 0 : 1,
-                  duration: const Duration(milliseconds: 400),
-                  onEnd: () => setState(() => _splashGone = true),
-                  child: const SplashScreen(),
-                ),
+                ignoring: !_splashGone,
+                child: Builder(builder: _workspace),
               ),
+            ),
+          ),
+          if (!_splashGone)
+            SplashScreen(
+              leaving: leaving,
+              onFinished: () => setState(() => _splashGone = true),
             ),
         ],
       ),

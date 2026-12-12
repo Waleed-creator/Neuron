@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/hub.dart';
@@ -33,6 +34,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
     try {
       await work();
       if (mounted) setState(() => _problem = null);
+    } on PlatformException {
+      if (mounted) setState(() => _problem = 'Unlock the phone to use its sign-in key, then pull down to retry.');
     } on Unpaired catch (e) {
       _leave(e.message);
     } on HubUnreachable {
@@ -94,7 +97,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         appBar: AppBar(title: const Text('Devices')),
         body: RefreshIndicator(
           onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+          child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
             if (_working) LinearProgressIndicator(color: context.look.accent, backgroundColor: context.look.surface2),
             if (_problem != null) ...[const SizedBox(height: 12), Notice(_problem!, problem: true)],
             const SectionTitle('Phones'),

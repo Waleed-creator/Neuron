@@ -13,15 +13,15 @@ import 'devices_screen.dart';
 /// A paired phone's home: phones waiting for approval, the Hub's state and its activity. When
 /// the Hub cannot be reached it says so and shows what the Hub said last.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending, this.onReady});
+  const HomeScreen({super.key, required this.session, required this.store, required this.onUnpaired, required this.onPending, this.showAvatar = true, this.notice});
 
   final Session session;
   final Store store;
   final void Function(String message) onUnpaired;
   final VoidCallback onPending;
 
-  /// Called once, when the first refresh is over: the Hub answered, or it could not be reached.
-  final VoidCallback? onReady;
+  final bool showAvatar;
+  final String? notice;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -30,7 +30,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _every = Duration(seconds: 30);
   Map<String, dynamic>? _snapshot;
-  bool _offline = false;
+  bool _offline = false, _hasLiveData = false;
   bool _keyUnavailable = false;
   String? _problem;
   Timer? _timer;
@@ -48,7 +48,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _readCachedSnapshot();
-    _refresh().whenComplete(() { if (mounted) widget.onReady?.call(); });
+    _refresh();
     _timer = Timer.periodic(_every, (_) => _refresh());
   }
 
@@ -132,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _misses = 0;
         setState(() {
           _snapshot = snapshot;
+          _hasLiveData = true;
           _keyUnavailable = false;
           _offline = false;
           _problem = null;
@@ -160,29 +161,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final snapshot = _snapshot;
     final system = snapshot?['system'] as Map?;
     final activity = snapshot?['activity'] as List?;
-    final approvals = _offline || _keyUnavailable ? const [] : (snapshot?['approvals'] as List? ?? const []);
+    final approvals = !_hasLiveData || _offline || _keyUnavailable ? const [] : (snapshot?['approvals'] as List? ?? const []);
     final via = snapshot?['via'] as String?;
     return MobileMaster(
-      session:_session, store:widget.store, refresh:_refresh, onUnpaired:widget.onUnpaired, onPending:widget.onPending,
+      showAvatar: widget.showAvatar, session:_session, store:widget.store, refresh:_refresh, onUnpaired:widget.onUnpaired, onPending:widget.onPending,
       devices:()=>Navigator.of(context).push(MaterialPageRoute(
         builder:(_)=>DevicesScreen(session:_session,onUnpaired:widget.onUnpaired))),
       system:system==null?null:_HubCard(system), activity:activity==null?null:_ActivityCard(activity),status:system,
       approvalCount: approvals.length,
       notices:[
+          if (widget.notice != null) Notice(widget.notice!, problem: true),
           if (_keyUnavailable) ...[
             const Notice('The phone’s sign-in key is unavailable. Unlock the phone and try again.', problem: true),
             OutlinedButton(onPressed: _refresh, child: const Text('Try again')),
           ] else if (_offline)
-            Notice(
-              "Can't reach the Hub. ${snapshot == null ? 'Nothing to show yet.' : 'This is what it said at ${dayTime(snapshot['at'] as String)}.'}",
-              problem: true,
-              icon: Icons.cloud_off,
-            )
-          else if (via != null)
+            Row(children: [
+              Icon(Icons.cloud_off, size: 18, color: context.look.muted),
+              const SizedBox(width: 8), const Expanded(child: Text('Hub offline')),
+              TextButton(onPressed: _refresh, child: const Text('Retry')),
+            ])
+          else if (!_hasLiveData && _problem == null)
+            const Notice('Connecting to Hub…', icon: Icons.sync)
+          else if (via != null && _hasLiveData)
             Notice('Connected at $via, ${isVpnAddress(via) ? 'through Tailscale' : 'on the home network'}.', icon: Icons.cloud_done),
+          if (snapshot?['at'] is String && (_offline || !_hasLiveData || _keyUnavailable))
+            Text('Last updated · ${dayTime(snapshot!['at'] as String)}'),
           if (_problem != null) ...[const SizedBox(height: 10), Notice(_problem!, problem: true)],
           for (final device in approvals) ...[const SizedBox(height: 12), _Approval(device as Map, decide: _decide)],
-          if (snapshot == null && !_offline && !_keyUnavailable && _problem == null) const Center(child:CircularProgressIndicator()),
       ],
     );
   }
@@ -227,9 +232,9 @@ class _HubCard extends StatelessWidget {
     Widget row(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
-            Text(label, style: TextStyle(color: context.look.muted)),
-            const Spacer(),
-            Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Expanded(child: Text(label, style: TextStyle(color: context.look.muted))),
+            const SizedBox(width: 8),
+            Flexible(child: Align(alignment: Alignment.centerRight, child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600)))),
           ]),
         );
     return Card(

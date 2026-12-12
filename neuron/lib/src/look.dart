@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 // NEURON's two looks, Light and Dark, the same as the desktop's (src/styles.css). The phone shows
 // the one Android's own dark-mode setting asks for (main.dart).
 
+const dockedAvatarSize = 36.0;
+const dockedAvatarOffset = Offset(8, 6);
+
 /// One look's colours. Screens get the current one with `context.look`.
 class Look extends ThemeExtension<Look> {
   const Look({

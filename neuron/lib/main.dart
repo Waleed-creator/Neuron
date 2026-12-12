@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/forget_hub_button.dart';
 import 'screens/home_screen.dart';
 import 'screens/master_window.dart';
 import 'screens/pair_screen.dart';
@@ -37,6 +38,9 @@ class _NeuronAppState extends State<NeuronApp> {
   bool _storageUnavailable = false;
   Session? _session;
   String? _notice;
+  Paired? _accepted;
+  String? _forgetMessage;
+  bool _saving = false, _clearing = false;
 
   @override
   void initState() {
@@ -84,18 +88,38 @@ class _NeuronAppState extends State<NeuronApp> {
         builder: (route) => PairScreen(
           deviceKey: _key,
           onPaired: (paired, status) async {
-            final saved = paired.copyWith(pendingApproval: status == 'pending');
-            await widget.store.savePaired(saved);
             if (!mounted || !route.mounted) return;
+            // The one-time QR is spent. Close the scanner before attempting
+            // storage so retry cannot replace the key or enroll a second phone.
             Navigator.of(route).pop();
-            setState(() {
-              _session = widget.createSession(saved, _key);
-              _notice = null;
-            });
+            await _savePairing(
+              paired.copyWith(pendingApproval: status == 'pending'),
+            );
           },
         ),
       ),
     );
+  }
+
+  Future<void> _savePairing(Paired accepted) async {
+    if (_saving || _clearing) return;
+    setState(() {
+      _accepted = accepted;
+      _saving = true;
+      _notice = null;
+    });
+    try {
+      await widget.store.savePaired(accepted);
+    } on Exception {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _session = widget.createSession(accepted, _key);
+      _accepted = null;
+      _saving = false;
+    });
   }
 
   Future<void> _approval(Session session, bool pending) async {
@@ -120,12 +144,29 @@ class _NeuronAppState extends State<NeuronApp> {
   }
 
   Future<void> _unpaired(String message) async {
+    if (!mounted || _clearing || _saving) return;
     _navigator.currentState?.popUntil((route) => route.isFirst);
-    await widget.store.clear();
-    await _key.delete();
+    setState(() {
+      _clearing = true;
+      _forgetMessage = message;
+      _notice = null;
+      _accepted = null;
+      _session = null;
+    });
+    // Dispose the old workspace and stop its background refreshes before
+    // clearing local data. Do not offer another QR until cleanup succeeds.
+    await WidgetsBinding.instance.endOfFrame;
+    try {
+      await widget.store.clear();
+      await _key.delete();
+    } on Exception {
+      if (mounted) setState(() => _clearing = false);
+      return;
+    }
     if (!mounted) return;
     setState(() {
-      _session = null;
+      _clearing = false;
+      _forgetMessage = null;
       _notice = message;
     });
   }
@@ -159,7 +200,30 @@ class _NeuronAppState extends State<NeuronApp> {
       showAvatar: _splashGone,
       notices: [
         if (_notice != null) Notice(_notice!, problem: true),
-        if (_storageUnavailable) ...[
+        if (_clearing)
+          const Notice('Clearing the pairing on this phone…')
+        else if (_forgetMessage case final message?) ...[
+          const Notice(
+            'Couldn’t finish clearing this phone. Unlock it and try again.',
+            problem: true,
+          ),
+          FilledButton(
+            onPressed: () => _unpaired(message),
+            child: const Text('Retry cleanup'),
+          ),
+        ] else if (_saving)
+          const Notice('Saving the pairing on this phone…')
+        else if (_accepted case final accepted?) ...[
+          const Notice(
+            'The Hub accepted this phone, but the pairing couldn’t be saved. Unlock this phone and retry before closing the app.',
+            problem: true,
+          ),
+          FilledButton(
+            onPressed: () => _savePairing(accepted),
+            child: const Text('Retry save'),
+          ),
+          ForgetHubButton(onForget: _unpaired),
+        ] else if (_storageUnavailable) ...[
           const Notice(
             'Couldn’t read the saved pairing on this phone.',
             problem: true,

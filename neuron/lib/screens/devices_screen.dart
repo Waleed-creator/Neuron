@@ -5,6 +5,7 @@ import '../src/hub.dart';
 import '../src/look.dart';
 import '../src/slate_scaffold.dart';
 import '../src/session.dart';
+import 'forget_hub_button.dart';
 
 /// The user's phones: remove another one (lost, sold), or unpair this one.
 class DevicesScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   List? _devices;
   String? _problem;
   bool _working = false;
+  bool _offline = false;
 
   @override
   void initState() {
@@ -30,7 +32,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   Future<void> _guard(Future<void> Function() work) async {
     if (!mounted || _working) return;
-    setState(() => _working = true);
+    setState(() {
+      _working = true;
+      _offline = false;
+    });
     try {
       await work();
       if (mounted) setState(() => _problem = null);
@@ -39,7 +44,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
     } on Unpaired catch (e) {
       _leave(e.message);
     } on HubUnreachable {
-      if (mounted) setState(() => _problem = "Can't reach the Hub. Try again when this phone is on the home WiFi or Tailscale.");
+      if (mounted) {
+        setState(() {
+          _offline = true;
+          _problem = "Can't reach the Hub. Try again when this phone is on the home WiFi or Tailscale.";
+        });
+      }
     } on HubError catch (e) {
       if (mounted) setState(() => _problem = e.message);
     } finally {
@@ -121,12 +131,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 ]),
               ),
             const SectionTitle('This phone'),
-            OutlinedButton.icon(
-              onPressed: _working ? null : _unpairThis,
-              icon: const Icon(Icons.link_off),
-              label: const Text('Unpair this phone'),
-              style: OutlinedButton.styleFrom(backgroundColor: context.look.surface, foregroundColor: context.look.bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(50)),
-            ),
+            if (_offline)
+              ForgetHubButton(onForget: _leave)
+            else
+              OutlinedButton.icon(
+                onPressed: _working ? null : _unpairThis,
+                icon: const Icon(Icons.link_off),
+                label: const Text('Unpair this phone'),
+                style: OutlinedButton.styleFrom(backgroundColor: context.look.surface, foregroundColor: context.look.bad, side: BorderSide(color: context.look.line), minimumSize: const Size.fromHeight(50)),
+              ),
           ]),
         ),
       );

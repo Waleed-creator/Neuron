@@ -42,6 +42,7 @@ class _TestSession extends Fake implements Session {
   @override
   final hub = Hub(addresses: [], port: 1, fingerprint: 'test');
   int catalogVersion=1;
+  int catalogReads=0, systemReads=0;
   Completer<void>? catalogWait;
   bool removed = false;
   bool keyUnavailable = false;
@@ -56,11 +57,13 @@ class _TestSession extends Fake implements Session {
   Future<dynamic> call(String method, String path, {Object? body}) async {
     switch (path) {
       case '/v1/extensions':
+        catalogReads++;
         await catalogWait?.future;
         if(catalogVersion==0)throw HubError(404,'not_found','Older Hub');
         return {'extensions':[{'format':1,'id':'backup-summary','name':'Backup Summary','description':'Read backup details',
           'category':'Productivity','version':catalogVersion,'fields':['lastBackup']}]};
       case '/v1/system':
+        systemReads++;
         if (keyUnavailable) throw PlatformException(code: 'keystore_unavailable');
         return {'version': 'test-version', 'uptimeSeconds': 5, 'backups': {'count': 0}};
       case '/v1/activity':
@@ -100,6 +103,25 @@ void main() {
   });
 
   for (final look in [lightLook, darkLook]) {
+    testWidgets('pull refreshes the visible section in ${look.brightness.name}', (tester) async {
+      await tester.runAsync(starterTools);
+      final session = _TestSession();
+      await tester.pumpWidget(MaterialApp(theme: neuronTheme(look), home: HomeScreen(
+        session: session, store: _ToolStore(), onPending: () {}, onUnpaired: (_) {},
+      )));
+      await tester.pumpAndSettle();
+      for (final section in ['Explore','Manage','My Tools']) {
+        await tester.tap(find.descendant(of:find.byType(NavigationBar), matching:find.text(section)).first);
+        await tester.pumpAndSettle();
+        final catalog = session.catalogReads, system = session.systemReads;
+        await tester.drag(find.byType(ListView), const Offset(0, 450));
+        await tester.pumpAndSettle();
+        expect(session.catalogReads, catalog + (section=='My Tools'?0:1), reason: section);
+        expect(session.systemReads, system + (section=='My Tools'?1:0), reason: section);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Master Window extension lifecycle on ${look.brightness.name}', (tester) async {
       await tester.runAsync(starterTools);
       final session=_TestSession()..catalogVersion=0;

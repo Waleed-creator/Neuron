@@ -381,11 +381,73 @@ app.whenReady().then(async () => {
   await click('Yes, remove');
   check(await until('Pixel 7 was removed') && await until('No phone is paired yet'), 'Devices removes the phone');
   check(await fingerprintAt(hubPort).then(() => false, () => true), 'with no phone left, the core stops listening on the network');
+  // After the real pairing checks, hold one response across multiple one-second ticks.
+  ipcMain.removeHandler('core:devices');
+  ipcMain.removeHandler('core:pairDevice');
+  ipcMain.removeHandler('core:removeDevice');
+  ipcMain.handle('core:pairDevice', () => ({
+    ok: true, qr: 'test-only', expiresAt: new Date(Date.now()+60000).toISOString(),
+    hub: {addresses: ['127.0.0.1'], port: hubPort},
+  }));
+  for (const theme of ['light','dark']) {
+    nativeTheme.themeSource = theme;
+    await waitFor("document.documentElement.dataset.theme === '"+theme+"'");
+    let release, finishRead, requests = 0, removed = false;
+    const held = new Promise(resolve => { release = resolve; });
+    const stale = new Promise(resolve => { finishRead = resolve; });
+    const phone = {id:'phone', name:'Test phone', platform:'android', status:'active', pairedAt:'2020-01-01T00:00:00Z', lastSeenAt:null};
+    ipcMain.handle('core:removeDevice', (_event,id) => {
+      removed = id === phone.id;
+      return {ok:removed};
+    });
+    ipcMain.handle('core:devices', async () => {
+      const read = ++requests;
+      const devices = removed ? [] : [phone];
+      if (read === 1) await held;
+      if (read === 2) await stale;
+      return {ok:true, devices, network:null};
+    });
+    await click('Show a pairing code');
+    await until('It works once');
+    const countdown = () => js("document.querySelector('.pair b')?.textContent");
+    const before = await countdown();
+    await eventually(() => requests > 0);
+    await wait(1250);
+    check(requests === 1 && before !== await countdown(), theme+' QR countdown continues with one slow list request ('+requests+' sent)');
+    release();
+    check(await eventually(() => requests > 1), theme+' Devices resumes polling after the slow response');
+    // Freeze the second read at its old data. Hiding the code stops the timer,
+    // so only the manual refresh can fetch the post-removal list.
+    await click('Hide the code');
+    await click('Remove');
+    await click('Yes, remove');
+    const queued = await until('Test phone was removed', 2000) && requests === 2;
+    finishRead();
+    check(queued && await until('No phone is paired yet', 2000) && requests === 3,
+      theme+' removing a phone during polling queues one fresh list and discards the stale reply');
+    ipcMain.removeHandler('core:removeDevice');
+    ipcMain.removeHandler('core:devices');
+  }
+  ipcMain.removeHandler('core:pairDevice');
   // Ctrl+K: find any node by typing; Enter opens it, Esc closes only the palette.
   const esc = () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))");
   const palette = () => js("!!document.querySelector('.pal')");
   await js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"); await wait(300);
   check(await js("!!document.activeElement?.closest('.pal') && document.querySelectorAll('.pal [role=option]').length === 7"), 'Ctrl+K opens the palette with every node, ready to type');
+  await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width:568,height:320,deviceScaleFactor:1,mobile:false});
+  for (const theme of ['light','dark']) {
+    nativeTheme.themeSource = theme;
+    await waitFor("document.documentElement.dataset.theme === '"+theme+"'");
+    for (const [key,edge] of [['ArrowUp','last'],['ArrowDown','first']]) {
+      await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true}))");
+      check(await waitFor(`(() => {
+        const list=document.querySelector('#pal-list'), item=list.querySelector('[aria-selected=true]');
+        const box=list.getBoundingClientRect(), row=item.getBoundingClientRect();
+        return item===list.${edge}ElementChild && row.top>=box.top-1 && row.bottom<=box.bottom+1;
+      })()`,800), theme+' Ctrl+K keeps the '+edge+' keyboard choice in view');
+    }
+  }
+  await wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
   await wc.insertText('back'); await wait(200);
   check(await js("[...document.querySelectorAll('.pal [role=option]')].map(e => e.textContent).join()") === 'System', 'typing "back" finds System by its keywords'); await shot('13-palette.png');
   await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"); await wait(500);

@@ -9,6 +9,7 @@ import 'master_window.dart';
 import '../src/session.dart';
 import '../src/store.dart';
 import 'devices_screen.dart';
+import 'forget_hub_button.dart';
 
 /// A paired phone's home: phones waiting for approval, the Hub's state and its activity. When
 /// the Hub cannot be reached it says so and shows what the Hub said last.
@@ -174,13 +175,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (_keyUnavailable) ...[
             const Notice('The phone’s sign-in key is unavailable. Unlock the phone and try again.', problem: true),
             OutlinedButton(onPressed: _refresh, child: const Text('Try again')),
-          ] else if (_offline)
+          ] else if (_offline) ...[
             Row(children: [
               Icon(Icons.cloud_off, size: 18, color: context.look.muted),
               const SizedBox(width: 8), const Expanded(child: Text('Hub offline')),
               TextButton(onPressed: _refresh, child: const Text('Retry')),
-            ])
-          else if (!_hasLiveData && _problem == null)
+            ]),
+            ForgetHubButton(onForget: widget.onUnpaired),
+          ] else if (!_hasLiveData && _problem == null)
             const Notice('Connecting to Hub…', icon: Icons.sync)
           else if (via != null && _hasLiveData)
             Notice('Connected at $via, ${isVpnAddress(via) ? 'through Tailscale' : 'on the home network'}.', icon: Icons.cloud_done),

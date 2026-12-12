@@ -48,10 +48,18 @@ export function chooseBackupDir(db: DatabaseSync, folder: string): string {
 const NAME = /^neuron-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db(\.enc)?$/;
 const backupName = (at: Date, locked: boolean) => `neuron-${at.toISOString().slice(0, 19).replace(/:/g, '-')}Z.db${locked ? '.enc' : ''}`;
 
+// Date.parse normalizes some impossible dates (February 30, 24:00). Require
+// the exact UTC name we would have written before counting or pruning a file.
+function validBackupName(name: string): boolean {
+  if (!NAME.test(name)) return false;
+  const time = backupTime(name);
+  return Number.isFinite(time) && backupName(new Date(time), name.endsWith('.enc')) === name;
+}
+
 // Backup file names, newest first.
 export function listBackups(dir: string): string[] {
   try {
-    return fs.readdirSync(dir).filter((name) => NAME.test(name)).sort().reverse();
+    return fs.readdirSync(dir).filter(validBackupName).sort().reverse();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;

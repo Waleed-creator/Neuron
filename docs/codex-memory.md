@@ -62,6 +62,16 @@ Latest packaged release is [1.9.1](#release-191) (Android build 12). At packagin
 
 ## Regressions and fixes
 
+### Local fixes after 1.9.1
+
+- The Hub ignores impossible UTC dates in backup names without deleting the files. System and scheduled backups still work. An unreadable extension file now leaves the bundled version and other updates available. Refresh picks up the file once it is readable again.
+- On Android, removing the last phone can leave the Hub unreachable. Offline Home, Devices and Waiting offer **Forget Hub** with confirmation. This clears only the phone’s pairing, cache, tool preferences and key. Remove any remaining row on the computer. Retry failed cleanup before scanning again.
+- If a QR was accepted but the phone could not save it, **Retry save** reuses the accepted device ID, key and approval status while the app stays open. Pulling down in Explore or Manage now refreshes the catalog. My Tools refreshes Hub status.
+- In a 568×320 desktop window, Ctrl+K scrolls the selected row into view. While showing a QR, two timer ticks during a slow reply now issue one Devices request instead of two. The countdown continues. A manual change queues one fresh read and discards the older reply.
+- Verified with 131 unit, 137 Electron, 35 isolated GNOME and 60 Flutter checks, plus lint, typecheck and Flutter analysis. Light and Dark passed on desktop and in Flutter widget tests. Android storage and key failures were simulated. No phone install or package update.
+
+### Earlier fixes
+
 | Reported symptom | Fix and verification |
 | --- | --- |
 | Desktop Light startup briefly showed only the grid between poster and 3D. | Keep poster visible until the canvas is visible and has had a chance to paint. In the final desktop run, 0 blank frames out of 126 sampled in each theme. See `DesktopAvatar.tsx` and `e2e/signin/main.js`. |

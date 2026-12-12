@@ -52,6 +52,29 @@ function hub() {
 const sha = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 describe('every backup is checked before it counts', () => {
+  it('ignores impossible dates in System and still makes the scheduled backup', async () => {
+    const { db, backups } = hub();
+    fs.mkdirSync(backups);
+    const invalid = [
+      'neuron-2025-13-01T00-00-00Z.db', 'neuron-2025-02-29T01-30-00Z.db.enc',
+      'neuron-2025-06-01T24-00-00Z.db', 'neuron-2025-04-31T10-00-00Z.db',
+    ];
+    for (const name of invalid) fs.writeFileSync(path.join(backups, name), 'keep');
+    const app = buildServer({ version: 'test', db, backupDir: backups });
+    const headers = { authorization: `Bearer ${createSession(db, 1)}` };
+    const system = () => app.inject({ method: 'GET', url: '/v1/system', headers });
+    try {
+      expect((await system()).json().backups).toMatchObject({ count: 0, latestAt: null });
+      await backUpIfDue(db, backups, quiet);
+      expect((await system()).json().backups).toMatchObject({ count: 1, latestAt: expect.any(String), lastFailure: null });
+      expect(listBackups(backups)).toHaveLength(1);
+      for (const name of invalid) expect(fs.readFileSync(path.join(backups, name), 'utf8')).toBe('keep');
+      const leap = 'neuron-2024-02-29T23-59-59Z.db.enc';
+      fs.writeFileSync(path.join(backups, leap), '');
+      expect(listBackups(backups)).toContain(leap);
+    } finally { await app.close(); }
+  });
+
   it('refuses a copy SQLite cannot read back whole, or with another schema', () => {
     const dir = tempDir();
     const file = path.join(dir, 'copy.db');

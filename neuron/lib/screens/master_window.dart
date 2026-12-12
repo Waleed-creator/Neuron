@@ -521,6 +521,11 @@ class _MobileMasterState extends State<MobileMaster>
   @override
   Widget build(BuildContext context) {
     final ext = installed.where((e) => e.tool.id == detail).firstOrNull;
+    final refresh = switch (tab) {
+      0 => widget.refresh,
+      1 || 2 when widget.session != null => loadCatalog,
+      _ => null,
+    };
     final title = ext?.tool.name ?? detail ?? tabs[tab];
     final body = <Widget>[
       ...widget.notices,
@@ -637,14 +642,15 @@ class _MobileMasterState extends State<MobileMaster>
                                       ),
                                       Expanded(
                                         child: RefreshIndicator(
-                                          onRefresh:
-                                              widget.refresh ?? loadCatalog,
+                                          onRefresh: refresh ?? loadCatalog,
                                           notificationPredicate: (n) =>
-                                              widget.refresh != null &&
+                                              refresh != null &&
                                               defaultScrollNotificationPredicate(
                                                 n,
                                               ),
                                           child: ListView(
+                                            physics:
+                                                const AlwaysScrollableScrollPhysics(),
                                             key: ValueKey('$tab-$detail'),
                                             padding: const EdgeInsets.fromLTRB(
                                               16,

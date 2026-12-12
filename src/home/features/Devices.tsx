@@ -13,21 +13,25 @@ const VPN=/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 const minSec=(ms:number)=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`
 
 export default function DevicesPanel({actions}:{actions:HomeActions}){
-  const [answer,reload]=useCore(core.devices,actions)
+  const [answer,reload,poll]=useCore(core.devices,actions)
   // shownAt: when the code was asked for; a phone paired since then used it.
   const [pairing,setPairing]=useState<(Pairing&{shownAt:number})|null>(null)
   const [now,setNow]=useState(Date.now)
   const [asking,setAsking]=useState(false),[removing,setRemoving]=useState<string|null>(null)
   const [note,setNote]=useState(''),[problem,setProblem]=useState('')
   const failed=(res:Failure)=>{if(res.error==='signed_out')actions.signedOut();else setProblem(res.message)}
-  const live=pairing&&Date.parse(pairing.expiresAt)>now?pairing:null
+  const expires=pairing?Date.parse(pairing.expiresAt):0
+  const live=expires>now?pairing:null
 
   useEffect(()=>{
     if(!live)return
-    const tick=setInterval(()=>{setNow(Date.now());reload()},TICK_MS)
+    const tick=setInterval(()=>{
+      const time=Date.now()
+      setNow(time)
+      if(time<expires)poll()
+    },TICK_MS)
     return()=>clearInterval(tick)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs while a code is shown, and starts again with a new one
-  },[live?.qr])
+  },[live,expires,poll])
 
   const devices=answer?.ok?answer.devices:[]
   const paired=live&&devices.find(d=>Date.parse(d.pairedAt)>=live.shownAt)

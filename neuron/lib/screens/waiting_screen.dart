@@ -7,6 +7,7 @@ import '../src/hub.dart';
 import '../src/look.dart';
 import '../src/session.dart';
 import '../src/store.dart';
+import 'forget_hub_button.dart';
 import 'master_window.dart';
 
 /// A paired phone that waits until one of the user's other phones approves it.
@@ -36,6 +37,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   static const _every = Duration(seconds: 4);
   Timer? _timer;
   String? _problem;
+  bool _offline = false;
 
   @override
   void initState() {
@@ -59,19 +61,25 @@ class _WaitingScreenState extends State<WaitingScreen> {
       return;
     } on HubUnreachable {
       if (mounted) {
-        setState(
-          () => _problem = "Can't reach the Hub right now. Still trying.",
-        );
+        setState(() {
+          _offline = true;
+          _problem = "Can't reach the Hub right now. Still trying.";
+        });
       }
     } on PlatformException {
       if (mounted) {
-        setState(
-          () => _problem =
-              'Unlock the phone to use its sign-in key. Still trying.',
-        );
+        setState(() {
+          _offline = false;
+          _problem = 'Unlock the phone to use its sign-in key. Still trying.';
+        });
       }
     } on HubError {
-      if (mounted) setState(() => _problem = null); // still waiting
+      if (mounted) {
+        setState(() {
+          _offline = false;
+          _problem = null; // still waiting
+        });
+      }
     }
     if (mounted) _timer = Timer(_every, _check);
   }
@@ -114,6 +122,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
               const SizedBox(height: 24),
               if (_problem != null)
                 Notice(_problem!, problem: true, icon: Icons.cloud_off),
+              if (_offline) ForgetHubButton(onForget: widget.onUnpaired),
             ],
           ),
         ),

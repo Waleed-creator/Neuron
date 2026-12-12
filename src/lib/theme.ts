@@ -30,6 +30,9 @@ export function startTheme(){
   const look=lookFor(savedChoice(),system().matches)
   document.documentElement.dataset.theme=look
   window.neuron?.themeChanged(look,savedChoice())
+  addEventListener('storage',event=>{
+    if(event.key===KEY)show(lookFor(savedChoice(),system().matches))
+  })
   system().addEventListener('change',()=>{if(savedChoice()==='system')show(lookFor('system',system().matches))})
 }
 

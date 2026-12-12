@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "",
   "homepage": "https://example.com",
   "desktopName": "NEURON",
@@ -52,6 +52,7 @@
     ],
     "files": [
       "main.js",
+      "master-host.js",
       "boot-pictures.js",
       "core-client.js",
       "core-ipc.js",

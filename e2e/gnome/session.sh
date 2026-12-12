@@ -14,7 +14,9 @@ NEURON_CORE_SOCKET="$WORK/rt/neuron/core.sock" NEURON_CORE_DATA="$WORK/core" ELE
   "$ELECTRON" "$REPO/core/dist/neuron-core.js" > "$WORK/core.log" 2>&1 &
 CORE=$!
 # Headless shells turn animations off; the transitions are part of what is checked.
-gnome-shell --headless --force-animations --wayland --no-x11 --virtual-monitor 1920x1080 \
+extra_monitors=()
+if [ "${NEURON_TEST_SECOND_MONITOR:-0}" = 1 ]; then extra_monitors+=(--virtual-monitor 1280x720); fi
+gnome-shell --headless --force-animations --wayland --no-x11 --virtual-monitor 1920x1080 "${extra_monitors[@]}" \
   --wayland-display=neuron-test > "$WORK/shell.log" 2>&1 &
 SHELL_PID=$!
 cleanup() {
@@ -158,6 +160,49 @@ click_avatar() {
   js 'Main.overview.hide()' >/dev/null
   node "$REPO/e2e/gnome/renderer.mjs"
 }
+# Inspect painted stage geometry, not Electron's Wayland window-position estimates.
+renderer() { node "$REPO/e2e/gnome/renderer.mjs" "$@"; }
+check "$(js "!($MASTER)")" 'warming My Tools keeps the desktop clear'
+for theme in light dark; do
+  if [ "$theme" = dark ]; then gsettings set org.gnome.desktop.interface color-scheme prefer-dark; fi
+  wait_for 'renderer home-state | grep -q "\"theme\":\"$theme\""'
+  renderer home-state > "$WORK/$theme-home.json"
+  js 'global.neuronTrace()' >/dev/null
+  click_avatar
+  wait_for '[ "$(js "Boolean($MASTER)")" = true ] && [ "$(renderer master-state)" = "My Tools" ]'
+  sleep .45
+  js 'JSON.stringify(global.neuronFrames)' > "$WORK/$theme-open.json"
+  check "$(js "Boolean($MASTER) && ($MASTER).is_maximized()")" "$theme opens a maximized tool window"
+  renderer explore
+  js "($MASTER).unmaximize()" >/dev/null
+  sleep .25
+  target=$(js "(() => {const ms=Main.layoutManager.monitors; const m=('$theme'==='dark' && ms.length>1 ? ms.find(m=>m.index!==Main.layoutManager.primaryIndex) : Main.layoutManager.primaryMonitor); return [m.x+m.width-700,m.y+m.height-470].join(',')})()")
+  js "($MASTER).move_resize_frame(true,$target,620,390)" >/dev/null
+  wait_for '[ "$(js "($MASTER).get_frame_rect().x")" = "${target%,*}" ]'
+  js "(() => {const r=($MASTER).get_frame_rect(); return JSON.stringify([r.x,r.y,r.width,r.height])})()" > "$WORK/$theme-source.json"
+  js "JSON.stringify([Main.layoutManager.primaryMonitor.x,Main.layoutManager.primaryMonitor.y])" > "$WORK/$theme-origin.json"
+  renderer home-state > "$WORK/$theme-open-home.json"
+  check "$([ "$(renderer master-state)" = Explore ] && echo true)" "$theme retains Explore after move/resize"
+  js 'global.neuronTrace()' >/dev/null
+  renderer close
+  wait_for '[ "$(js "Boolean($MASTER)")" = false ]'
+  js 'JSON.stringify(global.neuronFrames)' > "$WORK/$theme-close.json"
+  check "$(python3 "$REPO/e2e/gnome/mouth.py" "$WORK" "$theme" "$target" 2>"$WORK/$theme-motion.log" && echo true)" "$theme opens at the lips and returns from the moved Explore frame"
+  wait_for 'renderer home-state | grep -q "\"disabled\":false"'
+  click_avatar
+  wait_for '[ "$(renderer master-state)" = "My Tools" ] && [ "$(js "Boolean($MASTER) && ($MASTER).is_maximized()")" = true ]'
+  sleep .5
+  js 'global.neuronTrace()' >/dev/null
+  renderer close
+  wait_for '[ "$(js "Boolean($MASTER)")" = false ]'
+  check "$(js "global.neuronFrames.filter(f=>f[3]>2 && f[3]<Main.layoutManager.primaryMonitor.width*.9).length >= 4")" "$theme maximized close shrinks the actual surface"
+  wait_for 'renderer home-state | grep -q "\"disabled\":false"'
+done
+js 'global.neuronTrace(true)' >/dev/null
+click_avatar
+wait_for '[ "$(js "global.neuronInterrupted === true")" = true ] && [ "$(js "Boolean($MASTER)")" = false ]'
+check "$(js "global.neuronInterrupted===true && global.neuronFrames.filter(f=>f[3]>0).at(-1)?.[3] < 40")" 'native close during reveal returns from the partial window'
+wait_for 'renderer home-state | grep -q "\"disabled\":false"'
 click_avatar
 if wait_for '[ "$(js "Boolean($MASTER)")" = true ]'; then
   check "$(js "($MASTER).get_window_type() === 0 && ($MASTER).is_maximized()")" 'the master opens as a maximized ordinary window'
@@ -175,6 +220,10 @@ if wait_for '[ "$(js "Boolean($MASTER)")" = true ]'; then
   sleep 2
   click_avatar
   check "$(wait_for '[ "$(js "Boolean($MASTER)")" = true ]' && echo true)" 'Home accepts a new click after Return'
+  renderer light-setting
+  check "$(wait_for 'renderer home-state | grep -q "\"theme\":\"light\""' && echo true)" 'a native Settings change reaches the Home avatar'
+  renderer sign-out
+  check "$(wait_for '[ "$(renderer signed-out)" = true ] && [ "$(js "Boolean($MASTER)")" = false ]' && echo true)" 'native Sign out closes tools and returns Home to sign-in'
 else
   shot failed-master
   js "global.get_window_actors().map(a=>[a.meta_window.get_title(),a.meta_window.get_window_type()])"

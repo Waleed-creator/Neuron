@@ -2,7 +2,7 @@
 
 ## Baseline
 
-Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-commit check on 2026-12-12, Ubuntu and the connected OPPO still reported 1.8.9 (Android build 10, release commit `e8da761`).
+Latest packaged release is [1.9.1](#release-191) (Android build 12). At packaging on 2026-12-12, Ubuntu and the connected OPPO both reported 1.9.0 (Android build 11).
 
 ## Adding features
 
@@ -17,7 +17,7 @@ Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-
 | --- | --- |
 | Desktop startup, session, windows, wallpaper | `main.js`, `preload.js`, `src/App.tsx`, `gnome-extension/neuron-desktop@neuron/extension.js` |
 | Home, avatar, theme | `src/screens/Home.tsx`, `src/components/DesktopAvatar.tsx`, `src/components/HomeGrid.tsx`, `src/lib/theme.ts`, `src/styles.css` |
-| Master Window and tools | `src/home/MasterWindow.tsx`, `src/home/modules.tsx`, `src/home/features/`, `neuron/lib/screens/master_window.dart` |
+| Master Window and tools | `master-host.js`, `src/home/NativeMaster.tsx`, `src/home/MasterWindow.tsx`, `src/home/modules.tsx`, `src/home/features/`, `neuron/lib/screens/master_window.dart` |
 | Extension descriptors and catalog | `neuron/assets/tools/catalog.json`, `shared/extensions.ts`, `core/src/extensions.ts`, `neuron/lib/src/tool_library.dart` |
 | Desktop to Hub | `core-ipc.js`, `core-client.js`, `core/src/api.ts`, `core/src/server.ts` |
 | Owner login, recovery, device pairing, backups | `core/src/auth.ts`, `devices.ts`, `backup.ts`, `backup-key.ts` in the same directory. Core uses SQLite and runs as the user's `neuron-core.service`. |
@@ -28,11 +28,11 @@ Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-
 - Desktop and Android share the robot app icon, fonts and muted slate Light/Dark palette. The desktop follows System when selected. Use the app icon wherever the orb served as a logo, including Welcome and sign-in.
 - Android native launch starts with a plain theme background. The in-app loading screen uses avatar artwork. Desktop Home uses the live `assets/avatar/neuron-v3.glb` with Dark and Light materials. A still poster covers startup and is the fallback without accelerated WebGL.
 - Desktop Home uses a grid with movement near the avatar. Keep the head upright, both eyes visually matched and hover light subtle. The whole avatar floats six pixels vertically over five seconds. Reduced motion keeps it still.
-- Keep room above and below the centered avatar at different window sizes. Clicking the face opens the Master Window with Transform. The same avatar docks at the upper left in Active. Closing returns it to the center with Return → Idle. Home input resumes once both the pose and the movement have settled.
+- Keep room above and below the centered avatar. On desktop, clicking the face pauses floating and plays Transform → Active in place. Keep the avatar at Home size throughout. The window opens from the mouth and returns there on close. Resume input only after both the window and Return → Idle finish.
 
 ## Master Window (1.9.0)
 
-- Electron moves the existing `WebContentsView` between the desktop and one ordinary, initially maximized window. GNOME must leave the Master Window movable and resizable. Minimize preserves its state. Only clear Home may be captured for wallpaper. Android moves the themed avatar artwork into the header and uses the same four destinations.
+- In 1.9.0 Electron moved the existing `WebContentsView` between the desktop and one ordinary, initially maximized window. GNOME must leave the Master Window movable and resizable. Minimize preserves its state. Only clear Home may be captured for wallpaper. Android moves the themed avatar artwork into the header and uses the same four destinations.
 - My Tools holds Devices, System and Activity where permitted. Desktop Settings, Security, Lock and Sign out live in the account menu. Desktop features load independently. Explore searches the catalog, Manage controls each installed extension and About shows the app version.
 - Version 1 descriptors display selected Hub status fields. Backup Summary and Runtime Inspector ship with the app. A compatible higher-version descriptor in the Hub's `extensions/<id>.json` is available to signed-in clients through `GET /v1/extensions`. Install, enable and update choices are local to each client. Older Hubs fall back to the bundled catalog. Desktop shortcuts operate while NEURON has focus.
 - The Master Window replaces the seven avatar buttons and their separate panels. Use `e2e/signin/main.js` for desktop input and wallpaper regressions, `e2e/gnome/session.sh` for native window behaviour and `neuron/test/hub_screen_failures_test.dart` for Android navigation and extension regressions.
@@ -47,7 +47,13 @@ Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-
 - Physical OPPO CPH2219, isolated release-mode UI fixture, synthetic data, 4 opens and 4 closes in each theme per run. Before fixes the first Dark open/close showed 66.7/116.2 ms gaps. In two fresh installs starting in opposite themes, the largest interval between successive Flutter frame starts was 17.4 ms across 32 transitions. These are animation intervals; first visible response is a separate measurement. Test package removed, production package still 1.8.9.
 - Final validation: 129 unit, 127 Electron, 23 GNOME and 39 Flutter checks passed, plus lint, typecheck, Flutter analysis and debug APK build. At 1366×768, two fresh offscreen desktop profiles in opposite theme order (16 opens total) measured maximum gaps of 33.4 ms Dark and 16.8 ms Light. This excludes native compositor handoff; isolated GNOME verified native maximize/move/resize/minimize/close/reopen. Splash to 3D had zero blank samples in Light (133) and Dark (148).
 
-### Android launch after 1.9.0 (local)
+### Desktop Master Window (1.9.1)
+
+- Moving the Home renderer into the tool window made the avatar jump. Resized Explore vanished at full size on close. Home now keeps its single model and preloads a separate tools window. Settings syncs through storage events. Account actions go back to Home.
+- `src/home/motion.ts` measures the V3 mouth at 50% across and 63.5% down the avatar. Recheck this if the camera or model changes. Ship `gnome-extension/neuron-desktop@neuron/masterMotion.js` with Electron. GNOME reveals the maximized window with a clip, reverses an interrupted reveal and shrinks the live window from its current bounds across monitors. Standalone Electron uses an in-memory frame for close.
+- Run `NEURON_TEST_SECOND_MONITOR=1 e2e/gnome/run.sh` after building. In Light and Dark, `e2e/gnome/mouth.py` checks the four edges against the measured mouth and the moved 620×390 Explore window. GNOME 50.1 on two virtual monitors sampled movement at a median 17 ms in both directions, with a maximum gap of 24 ms. Standalone Electron also passed Explore, close and quick reversal in both themes.
+
+### Android launch (1.9.1)
 
 - On cold start, open My Tools after reading local pairing. The loading avatar moves directly into the header. Touch, focus and Back become available after the transition. Resume keeps the current section. Desktop still opens from the avatar.
 - Refresh the Hub in the background. Label saved data with its update time and offer Retry when offline. A new phone opens the QR scanner from Connect Hub. Persist pending approval across restart. Older pairing records continue to work.
@@ -87,3 +93,8 @@ Latest packaged release is [1.9.0](#release-190) (Android build 11). At the pre-
 ## Release 1.9.0
 
 - Packaged the Master Window and extension library for Ubuntu amd64 and Android (build 11) under `release/1.9.0/`. APT simulated the desktop upgrade from 1.8.9 and the Hub extracted from the DEB reported healthy at 1.9.0. The universal release APK passed archive and signature verification and matched the signer installed on the OPPO (1.8.9, build 10). Both installers were handed to Waleed for manual installation.
+
+## Release 1.9.1
+
+- Packaged the desktop mouth transition and Android automatic My Tools launch in `release/1.9.1/` for manual installation. APT simulated the upgrade from 1.9.0. The extracted DEB included the GNOME motion module and its Hub reported healthy at 1.9.1. The universal APK (build 12) passed integrity and signature checks using the same local debug signer as the OPPO. Release checks passed with 129 unit tests, 46 Flutter tests and Flutter analysis.
+- Android automatic launch was committed in `12f7884` and first packaged in 1.9.1. Before the version bump, 127 Electron and 35 GNOME checks passed, including interrupted close, minimized-window input blocking, theme sync and Sign out. Keep the installers outside Git. The desktop release needs both `master-host.js` and the matching GNOME extension.

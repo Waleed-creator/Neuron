@@ -13,7 +13,7 @@ type Page=typeof pages[number]
 const navIcons=['layers','search','gear','info']
 const accountTools=MODULES.filter(m=>!m.description)
 
-export default function MasterWindow({user,actions,initial,close,prepared}:{user:User;actions:HomeActions;initial:string;close:()=>void;prepared:boolean}){
+export default function MasterWindow({user,actions,initial,close,prepared,inactive=false}:{user:User;actions:HomeActions;initial:string;close:()=>void;prepared:boolean;inactive?:boolean}){
   const [page,setPage]=useState<Page>('My Tools'),[activeId,setActive]=useState(initial)
   const [category,setCategory]=useState('All'),[account,setAccount]=useState(false),[palette,setPalette]=useState(initial==='search')
   const [catalogQuery,setCatalogQuery]=useState('')
@@ -47,8 +47,8 @@ export default function MasterWindow({user,actions,initial,close,prepared}:{user
       if(binding){e.preventDefault();setActive('extension/'+binding.tool.id)}
     }
   })
-  useEffect(()=>{if(prepared)return;const key=(e:KeyboardEvent)=>onKey(e);addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[prepared])
-  useEffect(()=>{if(!prepared)heading.current?.focus({preventScroll:true})},[prepared,activeId,page])
+  useEffect(()=>{if(prepared||inactive)return;const key=(e:KeyboardEvent)=>onKey(e);addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[prepared,inactive])
+  useEffect(()=>{if(!prepared&&!inactive)heading.current?.focus({preventScroll:true})},[prepared,inactive,activeId,page])
   useEffect(()=>{
     if(!account)return
     const outside=(e:PointerEvent)=>{if(!accountRef.current?.contains(e.target as Node))setAccount(false)}
@@ -83,7 +83,7 @@ export default function MasterWindow({user,actions,initial,close,prepared}:{user
   const updates=installed.filter(i=>catalog.some(e=>e.id===i.tool.id&&e.version>i.tool.version)).length
   const matches=catalog.filter(tool=>(category==='All'||(category==='Featured'?tool.featured:tool.category===category)) &&
     [tool.name,tool.description,tool.category].join(' ').toLowerCase().includes(catalogQuery.trim().toLowerCase()))
-  return <section className={'master-layout '+(prepared?'master-prepared':'master')} inert={prepared} aria-hidden={prepared||undefined} aria-label="Master Window">
+  return <section className={'master-layout '+(prepared?'master-prepared':'master')} inert={prepared||inactive} aria-hidden={prepared||inactive||undefined} aria-label="Master Window">
     <header className="master-bar"><span className="master-brand">NEURON</span>
       <button className="tool-search" aria-label="Search tools and actions" onClick={openSearch}><Icon n="search" s={16}/><span>Search tools and actions</span><kbd>Ctrl K</kbd></button>
       <div className="account-menu" ref={accountRef}><button className="icon-btn" aria-label="Account menu" aria-expanded={account} onClick={()=>setAccount(!account)}><Icon n="person"/></button>

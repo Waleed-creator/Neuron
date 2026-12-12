@@ -1,21 +1,17 @@
-.home .stage{z-index:12;transform-origin:center;transition:transform .38s cubic-bezier(.25,.78,.24,1)}
-@media(prefers-reduced-motion:no-preference){.home .stage,.master-surface{will-change:transform}}
-.home.phase-master .stage{transform:translate(calc(30px - 50vw),calc(28px - 50vh)) scale(var(--dock-scale))}
-.phase-master .holo,.phase-return .holo{pointer-events:none;animation-play-state:paused!important}
-.master-surface{position:absolute;inset:0;pointer-events:none;background:var(--surface);border:1px solid var(--ln);transform:scale(.06);opacity:0;transition:transform .36s cubic-bezier(.22,.78,.24,1),opacity .22s}
-.phase-master .master-surface{transform:scale(1);opacity:1}
-.phase-master .master-surface::before,.phase-master .master-surface::after{content:"";position:absolute;background:var(--trace);animation:grid-open .38s ease-out both}
-.phase-master .master-surface::before{top:50%;width:100%;height:1px}
-.phase-master .master-surface::after{left:50%;height:100%;width:1px}
-@keyframes grid-open{from{opacity:.65}to{opacity:0}}
 .master-layout{position:absolute;inset:0;z-index:10;display:grid;grid-template:56px minmax(0,1fr)/clamp(160px,17vw,245px) minmax(0,1fr);color:var(--tx)}
-.master{animation:master-enter .38s ease-out both}
+.master{background:var(--surface);transform-origin:0 0}
+.home.phase-master .holo,.home.phase-return .holo{pointer-events:none;animation-play-state:paused!important}
+.tool-layer,.inline-master{position:absolute;inset:0;z-index:10;transform-origin:0 0}
+.inline-master{pointer-events:none}
+.inline-master>.master{pointer-events:auto}
+.home.phase-return .inline-master>*{pointer-events:none}
+html.native-master,html.native-master body,html.native-master #root{background:transparent;transition:none}
+.return-picture{position:absolute;max-width:none;pointer-events:none;transform-origin:0 0;z-index:11}
 /* Rasterize the first tool page outside the clipped Home surface during idle time. */
 .home{overflow:clip}
 .master-prepared{transform:translate3d(-100%,0,0);pointer-events:none}
 .master-prepared .master-bar{app-region:no-drag}
-@keyframes master-enter{0%,35%{opacity:0}100%{opacity:1}}
-.master-bar{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 12px 0 56px;background:var(--surface-2);border-bottom:1px solid var(--ln2);app-region:drag;z-index:2}
+.master-bar{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--surface-2);border-bottom:1px solid var(--ln2);app-region:drag;z-index:2}
 .master-layout button,.master-layout select,.master-layout input{app-region:no-drag}
 .master-layout button{color:inherit;cursor:pointer;font-family:var(--f)}
 .master-brand{font:600 17px var(--d);letter-spacing:.17em;margin-right:auto}
@@ -45,8 +41,6 @@
 .info-card button,.category-tabs button,.tool-actions select{border:1px solid var(--ln);background:var(--surface);border-radius:7px;color:var(--tx);padding:7px 12px}.category-tabs [aria-pressed=true]{background:var(--button);color:var(--on-btn)}
 .tool-values div{display:flex;justify-content:space-between;gap:10px;padding:12px 16px}.tool-values div+div{border-top:1px solid var(--ln2)}
 @media(max-width:690px){.master-layout{grid-template-columns:54px minmax(0,1fr)}.master-nav{padding:10px 5px}.master-nav button{justify-content:center}.master-nav span,.tool-search span,.tool-search kbd{display:none}.tool-search{width:auto;min-width:34px;border:0;margin-right:0}.work-area{padding:16px}.master-bar{gap:0;padding-right:3px}.icon-btn{width:30px}.tool-link{gap:8px}.master-brand{font-size:14px}.pbody .theme{padding:0 8px}}
-@media(prefers-reduced-motion:reduce){.home .stage,.master-surface{transition:none}.master-layout{animation:none}}
-@media(prefers-reduced-motion:reduce){.phase-master .master-surface::before,.phase-master .master-surface::after{display:none}}
 
 .featured-tool .tool-link{position:relative;min-height:142px;overflow:hidden}
 .featured-tool .tool-link b{font-size:24px}.tool-link em{display:inline-block;font:600 12px var(--f);margin-top:12px;padding:6px 11px;border-radius:6px;background:var(--button);color:var(--on-btn)}

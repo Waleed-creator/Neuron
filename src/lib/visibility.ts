@@ -14,7 +14,12 @@ declare global {
       sceneChanged(scene: string): void
       ready(): void
       onShown(callback: () => void): void
-      master(command: 'open'|'close'|'minimize'|'maximize'): void
+      surface:'home'|'master'|'inline'
+      onMasterStart(callback:(data:import('../home/motion').MasterStart|null)=>void):()=>void
+      onMasterShown(callback:()=>void):()=>void
+      onMasterAction(callback:(action:'return'|'signOut'|'signedOut'|'newRecoveryKey')=>void):()=>void
+      onMasterPicture(callback:(picture:import('../home/motion').ReturnPicture)=>void):()=>void
+      master(command: 'open'|'close'|'minimize'|'maximize'|'prepare'|'listening'|'painted'|'mouth'|'snapshot'|'reversed'|'picture-ready'|'picture-done'|'signOut'|'signedOut'|'newRecoveryKey', value?:unknown): void
       onMasterClosed(callback: () => void): () => void
       lockScreen(): void
       homeClear(clear: boolean): void

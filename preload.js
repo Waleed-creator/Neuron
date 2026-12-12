@@ -1,6 +1,12 @@
 // Safe bridge between the NEURON page and the Electron main process.
 const { contextBridge, ipcRenderer } = require('electron');
 
+function listen(channel, callback) {
+  const handler = (_event, value) => callback(value);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('neuron', {
   // 'visible' or 'hidden' (fully covered by other windows, or the screen is locked).
   onVisibility(callback) {
@@ -20,8 +26,13 @@ contextBridge.exposeInMainWorld('neuron', {
   onShown(callback) {
     ipcRenderer.once('neuron:shown', () => callback());
   },
-  master(command) {
-    ipcRenderer.send('neuron:master', command);
+  surface: process.argv.includes('--neuron-tool-window') ? 'master' : process.argv.includes('--neuron-home-window') ? 'home' : 'inline',
+  onMasterStart: callback => listen('neuron:master-start', callback),
+  onMasterShown: callback => listen('neuron:master-shown', callback),
+  onMasterAction: callback => listen('neuron:master-action', callback),
+  onMasterPicture: callback => listen('neuron:master-picture', callback),
+  master(command, value) {
+    ipcRenderer.send('neuron:master', command, value);
   },
   onMasterClosed(callback) {
     const handler = () => callback();

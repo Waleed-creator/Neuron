@@ -14,6 +14,7 @@
  * Wayland does not let an app place itself below other windows, so NEURON is started
  * through Meta.WaylandClient: that lets the shell know which windows really belong to it.
  */
+import {MasterMotion} from './masterMotion.js';
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
@@ -31,7 +32,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const DEFAULT_COMMAND = ['/opt/NEURON/neuron'];
 // Optional override for development: one argument per line, e.g. the path of a dev build.
 const COMMAND_FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'neuron', 'desktop-command']);
-const NEURON_ARGS = ['--neuron-desktop', '--ozone-platform=wayland'];
+const NEURON_ARGS = ['--neuron-desktop', '--neuron-shell-motion', '--ozone-platform=wayland'];
 
 // Shared with NEURON (main.js): keep these paths in sync.
 const RUNTIME_DIR = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'neuron']);
@@ -185,10 +186,13 @@ export default class NeuronDesktopExtension extends Extension {
         GLib.mkdir_with_parents(RUNTIME_DIR, 0o700);
         GLib.mkdir_with_parents(WALLPAPER_DIR, 0o755);
 
+        this._masterMotion = new MasterMotion(win => this._ownsWindow(win),
+            () => this._desktopActor(), () => this._queueVisibility());
         this._patchShell();
         this._watchWallpaper();
 
         this._connect(global.window_manager, 'map', (_wm, actor) => {
+            this._masterMotion.mapped(actor);
             const win = actor.get_meta_window();
             if (win && this._ownsWindow(win))
                 this._manage(win);
@@ -206,11 +210,18 @@ export default class NeuronDesktopExtension extends Extension {
             this._connect(global.window_manager, signal, () => this._queueVisibility());
         for (const signal of ['restacked', 'in-fullscreen-changed', 'grab-op-end', 'workareas-changed'])
             this._connect(global.display, signal, () => this._queueVisibility());
-        this._connect(Main.overview, 'showing', () => this._queueVisibility('overview'));
+        this._connect(Main.overview, 'showing', () => {
+            this._masterMotion.settle();
+            this._queueVisibility('overview');
+        });
         this._connect(Main.overview, 'hidden', () => this._queueVisibility());
         this._connect(Main.overview, 'hiding', () => this._queueRefresh());
-        this._connect(Main.sessionMode, 'updated', () => this._queueVisibility());
+        this._connect(Main.sessionMode, 'updated', () => {
+            if (Main.sessionMode.isLocked) this._masterMotion.settle();
+            this._queueVisibility();
+        });
         this._connect(Main.layoutManager, 'monitors-changed', () => {
+            this._masterMotion.settle();
             this._queueRefresh();
             this._queueVisibility();
         });
@@ -237,6 +248,7 @@ export default class NeuronDesktopExtension extends Extension {
         for (const win of [...this._windows.keys()])
             this._forget(win);
 
+        this._masterMotion.destroy();
         this._unpatchShell();
         this._unwatchWallpaper();
         this._restoreOriginalWallpaper();
@@ -282,6 +294,7 @@ export default class NeuronDesktopExtension extends Extension {
         // Output is inherited, so NEURON's logs end up in the journal next to GNOME Shell's.
         const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
         launcher.set_cwd(GLib.get_home_dir());
+        launcher.setenv('NEURON_SHELL_MOTION_KEY', this._masterMotion.key, true);
 
         let client, subprocess;
         try {
@@ -510,7 +523,7 @@ export default class NeuronDesktopExtension extends Extension {
         // Covered when a normal window fills the whole work area (maximized or fullscreen).
         for (const actor of global.get_window_actors()) {
             const win = actor.get_meta_window();
-            if (!win || this._windows.has(win) || win.minimized)
+            if (!win || this._windows.has(win) || win.minimized || this._masterMotion.revealing(actor))
                 continue;
             if (win.get_window_type() !== Meta.WindowType.NORMAL)
                 continue;
@@ -543,6 +556,10 @@ export default class NeuronDesktopExtension extends Extension {
     _patchShell() {
         // eslint-disable-next-line @typescript-eslint/no-this-alias -- the patched functions run with GNOME's object as this
         const ext = this;
+        this._patch(Main.wm, '_shouldAnimateActor', original => function (actor, ...args) {
+            if (ext._masterMotion.skipDefault(actor)) return false;
+            return original.call(this, actor, ...args);
+        });
 
         // The lock screen shows NEURON's picture of its clear home (the wallpaper file, taken
         // with nothing open on it), blurred like GNOME's own; until NEURON has taken one after

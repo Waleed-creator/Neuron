@@ -25,7 +25,7 @@ env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" LANG="${LANG:-C.UTF-8}" \
   XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share \
   XDG_CONFIG_HOME="$WORK/cfg" XDG_DATA_HOME="$WORK/data" XDG_RUNTIME_DIR="$WORK/rt" \
   XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" XDG_SESSION_TYPE=wayland \
-  REPO="$REPO" WORK="$WORK" \
+  NEURON_TEST_SECOND_MONITOR="${NEURON_TEST_SECOND_MONITOR:-0}" REPO="$REPO" WORK="$WORK" \
   dbus-run-session -- "$REPO/e2e/gnome/session.sh" 2>/dev/null
 after=$(stat -c %y "$REAL_DCONF" 2>/dev/null)
 

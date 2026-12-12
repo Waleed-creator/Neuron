@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
   const fill = async (label, value) => { const ok = await js(`(() => { const l = [...document.querySelectorAll('.field label')].find(l => l.textContent.trim() === ${JSON.stringify(label)}); if (!l) return false; l.parentElement.querySelector('input').focus(); return true; })()`); if (ok) { wc.insertText(value); await wait(80); } return ok; };
   const onHome = async (ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js("!!document.querySelector('.screens:not(.behind) .home .holo')")) return true; await wait(150); } return false; };
   const openTool = async label => {
-    if (!await js("!!document.querySelector('.master')")) {
+    if (!await js("!!document.querySelector('.phase-master .master')")) {
       await waitFor("!document.querySelector('.holo').disabled",10000);
       await js("document.querySelector('.holo').click()");
     }
